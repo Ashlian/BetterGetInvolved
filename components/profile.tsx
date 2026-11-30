@@ -45,7 +45,6 @@ export function ProfilePage({user, managedClubs, tab, onTab, refreshKey, savedEv
     const call = ++load.current; setError('');
     api<ProfileSummary>('/profile/summary').then(result => {if (call === load.current) setSummary(result);}).catch(e => {if (call === load.current) setError((e as Error).message);});
   }, [refreshKey, user.id]);
-  const handle = user.username ? `@${user.username}` : null;
   const line = profileLine(user);
   const stats = summary?.stats;
   const upcoming = summary?.events.filter(e => !isPast(e)) ?? [];
@@ -60,7 +59,7 @@ export function ProfilePage({user, managedClubs, tab, onTab, refreshKey, savedEv
         <button className="profile-photo plain-button" onClick={() => setEditing(true)} aria-label="Change profile photo"><UserAvatar name={user.display_name} url={user.avatar_url} size={88}/><span className="profile-photo-badge" aria-hidden="true"><Camera size={14}/></span></button>
         <div className="profile-names">
           <h2 id="profile-name">{user.display_name}</h2>
-          <p className="profile-handle">{handle ?? <button className="inline-link" onClick={() => setEditing(true)}>Choose a username</button>}<span className={`visibility-badge ${user.profile_visibility}`}>{user.profile_visibility === 'students' ? <><Globe2 size={12}/>Visible to students</> : <><Lock size={12}/>Private</>}</span></p>
+          <p className="profile-handle">@{user.netid}<span className={`visibility-badge ${user.profile_visibility}`}>{user.profile_visibility === 'students' ? <><Globe2 size={12}/>Visible to students</> : <><Lock size={12}/>Private</>}</span></p>
           {line && <p className="profile-line">{line}</p>}
         </div>
       </div>
@@ -114,7 +113,7 @@ function ScarletPassport({clubs,events,savedEventIds,activity,reducedMotion}:{cl
   return <section className="scarlet-passport" aria-labelledby="passport-title"><header><span className="passport-overline">RUTGERS · NEW BRUNSWICK</span><h2 id="passport-title">Scarlet Passport</h2><p>A small record of the communities you’re finding.</p></header><div className="passport-stamps">{stamps.map((stamp,index)=><motion.article key={stamp.title} className={`passport-stamp ${stamp.earned?'earned':''}`} initial={false} animate={stamp.earned&&!reducedMotion?{scale:[.92,1.04,1],rotate:[-3,2,0]}:{scale:1,rotate:0}} transition={{duration:.5,delay:index*.07}}><span className="passport-mark">{stamp.mark}</span><strong>{stamp.title}</strong><p>{stamp.note}</p><small>{stamp.earned?'EARNED':'NOT YET EARNED'}</small></motion.article>)}</div><p className="passport-note">Stamps reflect saved clubs, events, and community activity in your account. The app does not track attendance.</p></section>;
 }
 
-function ClubRow({club, note, onOpen, action}: {club: ClubRef; note: string; onOpen: () => void; action?: React.ReactNode}) {
+export function ClubRow({club, note, onOpen, action}: {club: ClubRef; note: string; onOpen: () => void; action?: React.ReactNode}) {
   return <div className="club-row"><button className="club-row-main plain-button" onClick={onOpen}><ClubArt category={club.category} color={club.color} logo={club.logo_url}/><span className="club-row-text"><strong>{cleanName(club.name)}</strong><small>{note}</small></span><ChevronRight size={18} aria-hidden="true"/></button>{action}</div>;
 }
 
@@ -135,7 +134,7 @@ function AccountSettings({user, onLogout, onDeleted}: {user: User; onLogout: () 
   async function deleteAccount() {setLoading(true); setError(''); try {await api('/auth/me', {method: 'DELETE'}); onDeleted();} catch (e) {setError((e as Error).message); setLoading(false);}}
   return <section className="surface account-settings" aria-labelledby="account-heading">
     <h3 id="account-heading"><ShieldCheck size={18}/>Privacy and account</h3>
-    <p>{user.profile_visibility === 'students' ? 'Signed-in Rutgers students can open your profile from your posts and comments. They see your name, username, photo, major, class year, campus, bio, interests, and recent posts, never your email, goals, follows, or RSVPs.' : 'Your profile is private: other students see only your name and any clubs you manage. Change this in Edit profile.'}</p>
+    <p>{user.profile_visibility === 'students' ? `Signed-in Rutgers students can open your profile at /u/${user.netid}. They see your name, NetID, photo, major, class year, campus, bio, interests, and recent posts. Only friends see the clubs you follow. Nobody sees your goals or RSVPs.` : 'Your profile is private: other students see only your name, NetID, and any clubs you manage. Friends see your whole profile and the clubs you follow. Change this in Edit profile.'}</p>
     <p className="fine-print">Signed in as {user.email}. Your interests, major, goals, and follows shape suggestions. ClRUb is a student project, not an official Rutgers service. <a className="inline-link" href="/privacy">Privacy Policy</a></p>
     <div className="account-actions"><button className="button button-outline" onClick={onLogout}><LogOut size={16}/>Sign out</button><button className="delete-button" onClick={() => setDeleting(true)}><Trash2 size={15}/>Delete my account and data</button></div>
     {deleting && <Dialog title="Delete your account?" onClose={() => setDeleting(false)}><p className="dialog-description">This permanently removes your profile, photo, preferences, follows, saved events, session, messages, and forum posts and comments. Your direct conversations are removed for the other person too. Removing your posts also deletes other people’s replies to those posts. Type DELETE to confirm.</p><label className="form-stack">Confirmation<input value={confirm} onChange={e => setConfirm(e.target.value)} placeholder="DELETE"/></label><ErrorMessage message={error}/><button className="button button-danger full-width" disabled={confirm !== 'DELETE' || loading} onClick={deleteAccount}>Permanently delete account</button></Dialog>}
@@ -172,10 +171,10 @@ export function EditProfileDialog({user, onClose, onSaved, onPhoto}: {user: User
   }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setError('');
-    if (usernameError || nameError) return;
+    if (nameError) return;
     setLoading(true);
     try {
-      onSaved(await put<User>('/profile', {display_name: name.trim(), username: handle, bio: bio.trim(), major: major.trim(), grad_year: year ? Number(year) : 0, campus, interests, goals, profile_visibility: visibility, message_access: messages, onboarded: true}));
+      onSaved(await put<User>('/profile', {display_name: name.trim(), bio: bio.trim(), major: major.trim(), grad_year: year ? Number(year) : 0, campus, interests, goals, profile_visibility: visibility, message_access: messages, onboarded: true}));
     } catch (e) {setError((e as Error).message);} finally {setLoading(false);}
   }
 
@@ -188,7 +187,7 @@ export function EditProfileDialog({user, onClose, onSaved, onPhoto}: {user: User
     <form className="form-stack" onSubmit={submit} noValidate>
       <div className="form-columns">
         <label>Name<input value={name} onChange={e => setName(e.target.value)} required minLength={2} maxLength={80} aria-invalid={!!nameError} aria-describedby={nameError ? 'name-error' : undefined}/>{nameError && <span className="field-error" id="name-error">{nameError}</span>}</label>
-        <label>Username<span className="prefixed-input"><span aria-hidden="true">@</span><input value={username} onChange={e => setUsername(e.target.value)} maxLength={31} autoCapitalize="none" autoComplete="username" spellCheck={false} placeholder="optional" aria-invalid={!!usernameError} aria-describedby={usernameError ? 'username-error' : undefined}/></span>{usernameError && <span className="field-error" id="username-error">{usernameError}</span>}</label>
+        <label>NetID<input value={user.netid} readOnly aria-describedby="netid-note"/><span className="field-note" id="netid-note">From your ScarletMail address. It’s your profile link and how people find you.</span></label>
       </div>
       <label>Bio<textarea value={bio} onChange={e => setBio(e.target.value)} rows={3} maxLength={300} placeholder="A line or two about you"/><span className="char-count tabular" aria-live="polite">{bio.length}/300</span></label>
       <div className="form-columns three">
@@ -199,8 +198,8 @@ export function EditProfileDialog({user, onClose, onSaved, onPhoto}: {user: User
       <fieldset><legend>Interests</legend><div className="interest-picker">{INTERESTS.map((interest,index) => <motion.button key={interest} type="button" className={`interest-option ${interests.includes(interest) ? 'chosen' : ''}`} aria-pressed={interests.includes(interest)} whileTap={reducedMotion?undefined:{scale:.94}} animate={reducedMotion?undefined:{scale:interests.includes(interest)?1.035:1}} transition={{type:'spring',stiffness:360,damping:24,delay:index*.008}} onClick={() => setInterests(interests.includes(interest) ? interests.filter(i => i !== interest) : [...interests, interest])}>{interest}{interests.includes(interest) && <Check size={13}/>}</motion.button>)}</div></fieldset>
       <label>Campus goals <span className="label-note">(private, used only for suggestions)</span><textarea value={goals} onChange={e => setGoals(e.target.value)} rows={2} maxLength={1000} placeholder="What are you hoping to find?"/></label>
       <fieldset className="visibility-choice"><legend>Who can see your profile</legend>
-        <label className={`choice ${visibility === 'private' ? 'chosen' : ''}`}><input type="radio" name="visibility" checked={visibility === 'private'} onChange={() => setVisibility('private')}/><Lock size={16}/><span><strong>Only me</strong><small>Others see just your name, plus any clubs you manage.</small></span></label>
-        <label className={`choice ${visibility === 'students' ? 'chosen' : ''}`}><input type="radio" name="visibility" checked={visibility === 'students'} onChange={() => setVisibility('students')}/><Globe2 size={16}/><span><strong>Signed-in Rutgers students</strong><small>Never your email, goals, follows, or RSVPs.</small></span></label>
+        <label className={`choice ${visibility === 'private' ? 'chosen' : ''}`}><input type="radio" name="visibility" checked={visibility === 'private'} onChange={() => setVisibility('private')}/><Lock size={16}/><span><strong>Only friends</strong><small>Others see your name, NetID, and any clubs you manage. Friends see everything below.</small></span></label>
+        <label className={`choice ${visibility === 'students' ? 'chosen' : ''}`}><input type="radio" name="visibility" checked={visibility === 'students'} onChange={() => setVisibility('students')}/><Globe2 size={16}/><span><strong>Signed-in Rutgers students</strong><small>Never your goals or RSVPs. Only friends see the clubs you follow.</small></span></label>
       </fieldset>
       <fieldset className="visibility-choice"><legend>Who can message you</legend>
         <label className={`choice ${messages === 'students' ? 'chosen' : ''}`}><input type="radio" name="message-access" checked={messages === 'students'} onChange={() => setMessages('students')}/><MessageSquare size={16}/><span><strong>Signed-in Rutgers students</strong><small>One message each until you reply. You can block anyone.</small></span></label>
@@ -209,43 +208,5 @@ export function EditProfileDialog({user, onClose, onSaved, onPhoto}: {user: User
       <ErrorMessage message={error}/>
       <div className="form-actions dialog-actions"><button className="button button-outline" type="button" onClick={onClose}>Cancel</button><SubmitButton loading={loading}>Save profile</SubmitButton></div>
     </form>
-  </Dialog>;
-}
-
-/** A student's profile, opened from a post, comment, manager list, or message. `who` is their id or username. */
-export function StudentProfileDialog({who, onClose, onOpenClub, onOpenConversation, onOwnProfile}: {who: string; onClose: () => void; onOpenClub: (id: string) => void; onOpenConversation: (id: string) => void; onOwnProfile: () => void}) {
-  const [person, setPerson] = useState<StudentDetail | null>(null); const [error, setError] = useState(''); const [composing, setComposing] = useState(false); const [confirmBlock, setConfirmBlock] = useState(false); const [busy, setBusy] = useState(false);
-  useEffect(() => {api<StudentDetail>(`/users/${encodeURIComponent(who)}`).then(setPerson).catch(e => setError((e as Error).message));}, [who]);
-  async function send(body: string) {
-    if (!person) return;
-    const thread = await post<ConversationThread>('/conversations/direct', {user_id: person.id, body});
-    onOpenConversation(thread.id);
-  }
-  async function setBlock(blocked: boolean) {
-    if (!person) return; setBusy(true); setError('');
-    try {
-      await api(`/users/${encodeURIComponent(person.id)}/block`, {method: blocked ? 'PUT' : 'DELETE'});
-      setPerson(await api<StudentDetail>(`/users/${encodeURIComponent(who)}`)); setConfirmBlock(false); setComposing(false);
-    } catch (e) {setError((e as Error).message);} finally {setBusy(false);}
-  }
-  const first = person?.display_name.split(' ')[0];
-  return <Dialog title="Student profile" onClose={onClose}>
-    {!person ? (error ? <p className="form-error" role="alert">{error}</p> : <div className="loading-state" role="status"><LoaderCircle className="spin" size={22}/>Loading…</div>) : <div className="student-profile">
-      <div className="profile-identity"><UserAvatar name={person.display_name} url={person.avatar_url} size={72}/><div className="profile-names"><h2>{person.display_name}</h2>{person.username && <p className="profile-handle">@{person.username}</p>}{profileLine(person) && <p className="profile-line">{profileLine(person)}</p>}</div></div>
-      {!person.shared && <p className="private-note"><Lock size={14}/>{first}’s profile is private.</p>}
-      {person.bio && <p className="profile-bio">{person.bio}</p>}
-      {person.interests.length > 0 && <ul className="profile-tags" aria-label="Interests">{person.interests.map(i => <li key={i}>{i}</li>)}</ul>}
-      {person.managed_clubs.length > 0 && <div className="profile-group"><h3>Manages</h3><div className="club-rows">{person.managed_clubs.map(club => <ClubRow key={club.id} club={club} note="Club manager" onOpen={() => onOpenClub(club.id)}/>)}</div></div>}
-      {person.posts.length > 0 && <div className="profile-group"><h3>Recent posts</h3><ul className="mini-posts">{person.posts.map(item => <li key={item.id}><a href={`/forums/${encodeURIComponent(item.id)}`}><strong>{item.title}</strong><small>{cleanName(item.club_name)} · {relativeTime(item.created_at)}</small></a></li>)}</ul></div>}
-      <ErrorMessage message={error}/>
-      {person.is_self ? <button className="button button-secondary" onClick={onOwnProfile}><Pencil size={16}/>Open my profile</button>
-        : <>
-          {person.blocked ? <p className="private-note">You blocked {first}. <button className="inline-link" disabled={busy} onClick={() => void setBlock(false)}>Unblock</button></p>
-            : person.can_message ? composing ? <MessageComposer label={`Message ${person.display_name}`} placeholder={`Message ${first}`} onSend={send} autoFocus/> : <button className="button button-primary" onClick={() => setComposing(true)}><MessageSquare size={16}/>Message</button>
-            : <p className="private-note">{first} isn’t accepting messages from you.</p>}
-          {composing && <p className="fine-print">You can send one message until they reply.</p>}
-          <div className="profile-safety">{!person.blocked && (confirmBlock ? <><span>Block {first}? Neither of you will be able to message the other.</span><button className="text-button" disabled={busy} onClick={() => void setBlock(true)}>Block</button><button className="text-button muted" onClick={() => setConfirmBlock(false)}>Cancel</button></> : <button className="text-button muted" onClick={() => setConfirmBlock(true)}><Ban size={13}/>Block</button>)}<ReportForm kind="profile" id={person.id}/></div>
-        </>}
-    </div>}
   </Dialog>;
 }

@@ -8,7 +8,7 @@ export const metadata: Metadata = {
 
 // Set NEXT_PUBLIC_SUPPORT_EMAIL in Vercel (and .env locally); the address isn't kept in the code.
 const CONTACT = process.env.NEXT_PUBLIC_SUPPORT_EMAIL || '';
-const UPDATED = 'November 25, 2026';
+const UPDATED = 'November 30, 2026';
 
 export default function PrivacyPage() {
   return <main className="legal-page">
@@ -38,7 +38,7 @@ export default function PrivacyPage() {
         <h3>What you add</h3>
         <ul>
           <li><strong>Profile:</strong> display name, optional username, bio, major, class year, home campus, interests, and profile photo, plus your “campus goals” text, which is used only for suggestions and never shown to others.</li>
-          <li><strong>Activity:</strong> clubs you follow, save for later, or pass on; events you save or RSVP to; forum posts and comments; direct messages and questions to clubs; students you block; and reports you submit about content.</li>
+          <li><strong>Activity:</strong> clubs you follow, save for later, or pass on; events you save or RSVP to; forum posts and comments; direct messages, group chats, and questions to clubs; friends and friend requests; students you block; and reports you submit about content.</li>
           <li><strong>Club owners:</strong> edits to the clubs you manage, including logos and events.</li>
         </ul>
         <h3>Collected automatically</h3>
@@ -63,9 +63,11 @@ export default function PrivacyPage() {
         <h2>Who can see what</h2>
         <ul>
           <li><strong>Forum posts and comments</strong> are public and show your display name.</li>
-          <li><strong>Your profile</strong> is private by default: signed-in students who open it from your posts or messages see only your display name and any clubs you manage. If you set it to “Signed-in Rutgers students”, other signed-in students can see your name, username, photo, major, class year, campus, bio, interests, and recent forum posts. They never see your email, goals, follows, saves, or RSVPs.</li>
+          <li><strong>Your NetID</strong> (the part of your ScarletMail address before the @) is your profile’s identifier. Signed-in students can see it and use it to find you, message you, or send a friend request. Because it is also the first part of your ScarletMail address, they can work out that address from it.</li>
+          <li><strong>Your profile</strong> is private by default: other signed-in students see only your display name, NetID, and any clubs you manage. If you set it to “Signed-in Rutgers students”, other signed-in students can see your name, username, photo, major, class year, campus, bio, interests, and recent forum posts. They never see your goals, saves, or RSVPs.</li>
+          <li><strong>Friends</strong> (people whose friend request you accepted, or who accepted yours) see your whole profile, even if it is private, and the clubs you follow. You can remove a friend at any time; they aren’t told.</li>
           <li><strong>Club managers</strong> are listed by display name on their club’s page for signed-in students.</li>
-        <li><strong>Direct messages</strong> can be read by the two people in the conversation. <strong>Questions to a club</strong>, with your display name, can be read by everyone who manages that club now or later. Messages are stored in the app’s database and are not end-to-end encrypted; ClRUb’s operators could access them, for example to look into a report.</li>
+        <li><strong>Direct messages</strong> can be read by the two people in the conversation, and <strong>group chats</strong> by everyone in the group, including people added later. <strong>Questions to a club</strong>, with your display name, can be read by everyone who manages that club now or later. Messages are stored in the app’s database and are not end-to-end encrypted; ClRUb’s operators could access them, for example to look into a report.</li>
         <li><strong>Notifications</strong> about comments, announcements, and events are visible only to you.</li>
         <li><strong>Club owners</strong> see totals only: how many people follow their club and save or RSVP to its events, never who.</li>
           <li><strong>“Followed together” links</strong> between clubs are only created when at least three people follow both clubs, so no individual’s follows can be worked out.</li>

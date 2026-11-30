@@ -32,7 +32,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from . import graph as club_graph
-from . import live_events, messaging
+from . import live_events, messaging, social
 from .db import SQLite, open_database
 from .search import HybridIndex, MODEL_NAME, answer_faq, parse_constraints, same_campus, tokens
 
@@ -398,7 +398,7 @@ CREATE INDEX IF NOT EXISTS forum_posts_club_idx ON forum_posts(club_id,created_a
 CREATE INDEX IF NOT EXISTS forum_posts_author_idx ON forum_posts(author_id);
 CREATE INDEX IF NOT EXISTS forum_comments_thread_idx ON forum_comments(post_id,created_at,id);
 CREATE INDEX IF NOT EXISTS forum_comments_author_idx ON forum_comments(author_id);
-""" + messaging.MESSAGE_SCHEMA
+""" + messaging.MESSAGE_SCHEMA + social.FRIEND_SCHEMA
 
 
 # Standard SQL shared by SQLite and Postgres. Last activity is derived from
@@ -455,10 +455,17 @@ class Store:
                                        ("profile_visibility", "TEXT NOT NULL DEFAULT 'private' CHECK (profile_visibility IN ('private','students'))"),
                                        # Who may start a direct message with this student.
                                        ("message_access", "TEXT NOT NULL DEFAULT 'students' CHECK (message_access IN ('students','none'))"),
-                                       ("avatar_version", "INTEGER")):
+                                       ("avatar_version", "INTEGER"), ("netid", "TEXT")):
                 if column not in existing:
                     conn.execute(f"ALTER TABLE users ADD COLUMN {column} {definition}")
             conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS users_username_idx ON users(username)")
+            # Every account's public identifier: the NetID part of its ScarletMail address.
+            conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS users_netid_idx ON users(netid)")
+            social.backfill_netids(conn)
+            # When a club was followed, so friends see recent follows first. Older follows have none.
+            if "created_at" not in self.columns(conn, "follows"):
+                conn.execute("ALTER TABLE follows ADD COLUMN created_at TEXT")
+            messaging.migrate(conn, self.db.kind, self.columns)
 
     def initialize(self, seed_path, demo_mode):
         self.db.create_schema(SCHEMA)
@@ -492,6 +499,8 @@ class Store:
                     if existing and existing["id"] != user_id:
                         continue
                     conn.execute("INSERT INTO users(id,email,password_hash,display_name,role,interests,goals,campus,onboarded,created_at) VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING", (user_id,email,password_hash(password),name,role,json.dumps(["Technology", "Community Service"]),"Meet people and learn something new", "Busch", 1,now_iso()))
+                    if not existing:
+                        social.assign_netid(conn, user_id, email)
                     if role == "officer" and (officer_clubs or (fixture and seed["clubs"])):
                         assigned = officer_clubs or [seed["clubs"][0]]
                         technology = next((c for c in seed["clubs"] if c["category"].lower() == "technology"), None)
@@ -606,23 +615,28 @@ def avatar_url(row):
 def public_user(row):
     """The signed-in user's own account, as only they see it."""
     return {"id": row["id"], "email": row["email"], "display_name": row["display_name"], "role": row["role"], "major": row["major"], "interests": json.loads(row["interests"]), "goals": row["goals"], "campus": row["campus"], "onboarded": bool(row["onboarded"]),
-            "username": row["username"], "grad_year": row["grad_year"], "bio": row["bio"], "profile_visibility": row["profile_visibility"], "message_access": row["message_access"], "avatar_url": avatar_url(row)}
+            "username": row["username"], "grad_year": row["grad_year"], "bio": row["bio"], "profile_visibility": row["profile_visibility"], "message_access": row["message_access"], "avatar_url": avatar_url(row), "netid": row["netid"]}
 
 
 def student_profile(row):
-    """What another signed-in student sees: never email, goals, role, follows, or RSVPs."""
-    return {"id": row["id"], "display_name": row["display_name"], "username": row["username"], "major": row["major"], "grad_year": row["grad_year"], "campus": row["campus"], "bio": row["bio"], "interests": json.loads(row["interests"]), "avatar_url": avatar_url(row)}
+    """What another signed-in student sees: never email, goals, role, or RSVPs."""
+    return {"id": row["id"], "netid": row["netid"], "display_name": row["display_name"], "username": row["username"], "major": row["major"], "grad_year": row["grad_year"], "campus": row["campus"], "bio": row["bio"], "interests": json.loads(row["interests"]), "avatar_url": avatar_url(row)}
 
 
-def can_see_profile(viewer, row):
-    # Private profiles are for their owner only; shared ones for signed-in students.
-    return bool(viewer and row and (viewer["id"] == row["id"] or row["profile_visibility"] == "students"))
+def can_see_profile(viewer, row, conn=None):
+    """Private profiles are for their owner and friends; shared ones for every signed-in student.
+    Without a connection, friendship isn't checked (forum lists show only what's shared)."""
+    if not (viewer and row):
+        return False
+    if viewer["id"] == row["id"] or row["profile_visibility"] == "students":
+        return True
+    return bool(conn) and social.are_friends(conn, viewer["id"], row["id"])
 
 
-def student_card(row, viewer):
-    """The short form used in lists. A private profile shows only the name, as forum posts do."""
-    shared = can_see_profile(viewer, row)
-    return {"id": row["id"], "display_name": row["display_name"], "shared": shared, "username": row["username"] if shared else None, "avatar_url": avatar_url(row) if shared else None}
+def student_card(row, viewer, conn=None):
+    """The short form used in lists. A private profile shows only the name and NetID."""
+    shared = can_see_profile(viewer, row, conn)
+    return {"id": row["id"], "netid": row["netid"], "display_name": row["display_name"], "shared": shared, "username": row["username"] if shared else None, "avatar_url": avatar_url(row) if shared else None}
 
 
 LIVE_SYNC_SECONDS = 3 * 60 * 60
@@ -1084,7 +1098,9 @@ def create_app(db_path=None, seed_path=None, demo_mode=None, live_sync=None, dat
                     conn.execute("UPDATE users SET google_sub=? WHERE id=?", (claims["sub"], row["id"]))
                 else:
                     # No password: these accounts can only sign in through Google.
-                    conn.execute("INSERT INTO users(id,email,password_hash,display_name,role,created_at,google_sub) VALUES (?,?,?,?,?,?,?)", (str(uuid.uuid4()), email, "", name, "student", now_iso(), claims["sub"]))
+                    new_id = str(uuid.uuid4())
+                    conn.execute("INSERT INTO users(id,email,password_hash,display_name,role,created_at,google_sub) VALUES (?,?,?,?,?,?,?)", (new_id, email, "", name, "student", now_iso(), claims["sub"]))
+                    social.assign_netid(conn, new_id, email)
                 row = conn.execute("SELECT * FROM users WHERE google_sub=?", (claims["sub"],)).fetchone()
             claim_club_invites(conn, row["id"], row["email"])
         old_token = request.cookies.get(COOKIE)
@@ -1109,6 +1125,7 @@ def create_app(db_path=None, seed_path=None, demo_mode=None, live_sync=None, dat
         try:
             with store.connect() as conn:
                 conn.execute("INSERT INTO users(id,email,password_hash,display_name,role,created_at) VALUES (?,?,?,?,?,?)", (user_id,body.email,password_hash(body.password),body.display_name,"student",now_iso()))
+                social.assign_netid(conn, user_id, body.email)
                 claim_club_invites(conn, user_id, body.email)
                 row = conn.execute("SELECT * FROM users WHERE id=?", (user_id,)).fetchone()
         except store.IntegrityError:
@@ -1208,7 +1225,7 @@ def create_app(db_path=None, seed_path=None, demo_mode=None, live_sync=None, dat
         viewer = optional_user(request)
         with store.connect() as conn:
             owner = conn.execute("SELECT id,profile_visibility FROM users WHERE id=?", (user_id,)).fetchone()
-            row = conn.execute("SELECT content_type,data FROM user_avatars WHERE user_id=?", (user_id,)).fetchone() if can_see_profile(viewer, owner) else None
+            row = conn.execute("SELECT content_type,data FROM user_avatars WHERE user_id=?", (user_id,)).fetchone() if can_see_profile(viewer, owner, conn) else None
         if not row:
             raise HTTPException(404, "No profile photo")
         return Response(base64.b64decode(row["data"]), media_type=row["content_type"], headers={
@@ -1217,24 +1234,34 @@ def create_app(db_path=None, seed_path=None, demo_mode=None, live_sync=None, dat
             "Content-Security-Policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox",
         })
 
-    @app.get("/api/users/{username}")
-    def student(username: str, user=Depends(current_user)):
+    @app.get("/api/users/{ref}")
+    def student(ref: str, user=Depends(current_user)):
+        """Anyone's profile page, by account id or NetID. A private one shows only the name, NetID,
+        and managed clubs, unless you're friends. An old username link works for shared profiles."""
+        by_id = club_payloads = None
         with store.connect() as conn:
-            # Account ids (from a post, comment, or manager list) contain hyphens; usernames can't.
-            by_id = "-" in username
-            key = username[:100].replace("\x00", "")
-            row = conn.execute("SELECT * FROM users WHERE id=?", (key,)).fetchone() if by_id else conn.execute("SELECT * FROM users WHERE username=?", (key.lower().lstrip("@")[:31],)).fetchone()
-            shared = can_see_profile(user, row)
-            # A private username can't be looked up. An id is only known from something the
-            # student did publicly, and shows no more than that did: their name.
-            if not row or not (shared or by_id):
-                raise HTTPException(404, "This profile is private or doesn't exist")
-            clubs = [json.loads(r[0]) for r in conn.execute("SELECT c.payload FROM clubs c JOIN officers o ON o.club_id=c.id WHERE o.user_id=? ORDER BY c.id", (row["id"],))]
-            details = student_profile(row) if shared else {"id": row["id"], "display_name": row["display_name"], "username": None, "major": "", "grad_year": None, "campus": "", "bio": "", "interests": [], "avatar_url": None}
-            posts = conn.execute(FORUM_POST_SELECT + " WHERE p.author_id=? ORDER BY p.created_at DESC,p.id DESC LIMIT 5", (row["id"],)).fetchall() if shared else []
-            return {**details, "shared": shared, "is_self": row["id"] == user["id"], "can_message": messaging.can_message(conn, user["id"], row), "blocked": messaging.has_blocked(conn, user["id"], row["id"]),
-                    "managed_clubs": [{key: club.get(key) for key in ("id", "name", "category", "color", "logo_url")} for club in clubs],
-                    "posts": [{"id": r["id"], "title": r["title"], "club_name": json.loads(r["club_payload"])["name"], "created_at": r["created_at"]} for r in posts]}
+            row = social.find_user(conn, ref)
+            if not row and "-" not in ref:
+                row = conn.execute("SELECT * FROM users WHERE username=?", (ref.lower().lstrip("@")[:31].replace("\x00", ""),)).fetchone()
+                row = row if can_see_profile(user, row, conn) else None
+            if not row:
+                raise HTTPException(404, "No student has that NetID")
+            me, them = user["id"], row["id"]
+            shared = can_see_profile(user, row, conn)
+            relation = "self" if me == them else social.relation(conn, me, them)
+            club_payloads = [json.loads(r[0]) for r in conn.execute("SELECT c.payload FROM clubs c JOIN officers o ON o.club_id=c.id WHERE o.user_id=? ORDER BY c.id", (them,))]
+            details = student_profile(row) if shared else {"id": them, "netid": row["netid"], "display_name": row["display_name"], "username": None, "major": "", "grad_year": None, "campus": "", "bio": "", "interests": [], "avatar_url": None}
+            posts = conn.execute(FORUM_POST_SELECT + " WHERE p.author_id=? ORDER BY p.created_at DESC,p.id DESC LIMIT 5", (them,)).fetchall() if shared else []
+            # Follows are for friends only, whatever the profile setting.
+            followed = [r[0] for r in conn.execute("SELECT club_id FROM follows WHERE user_id=? ORDER BY created_at DESC,club_id", (them,))] if relation in ("friends", "self") else None
+            friend_count = len(social.friend_ids(conn, them)) if shared else None
+            can_message = messaging.can_message(conn, me, row)
+            blocked = messaging.has_blocked(conn, me, them)
+        by_id = {club["id"]: club for club in store.records("clubs")} if followed else {}
+        return {**details, "shared": shared, "is_self": me == them, "relation": relation, "can_message": can_message, "blocked": blocked, "friend_count": friend_count,
+                "managed_clubs": [{key: club.get(key) for key in ("id", "name", "category", "color", "logo_url")} for club in club_payloads],
+                "following": [public_club(by_id[c], user) for c in followed if c in by_id] if followed is not None else None,
+                "posts": [{"id": r["id"], "title": r["title"], "club_name": json.loads(r["club_payload"])["name"], "created_at": r["created_at"]} for r in posts]}
 
     @app.get("/api/profile/summary")
     def profile_summary(user=Depends(current_user)):
@@ -1276,8 +1303,10 @@ def create_app(db_path=None, seed_path=None, demo_mode=None, live_sync=None, dat
             exists = conn.execute(f"SELECT 1 FROM {table} WHERE user_id=? AND {column}=?",(user_id,item_id)).fetchone()
             if exists:
                 conn.execute(f"DELETE FROM {table} WHERE user_id=? AND {column}=?",(user_id,item_id))
+            elif table == "follows":
+                conn.execute("INSERT INTO follows(user_id,club_id,created_at) VALUES (?,?,?)",(user_id,item_id,now_iso()))
             else:
-                conn.execute(f"INSERT INTO {table} VALUES (?,?)",(user_id,item_id))
+                conn.execute(f"INSERT INTO {table}(user_id,{column}) VALUES (?,?)",(user_id,item_id))
         return not bool(exists)
 
     @app.post("/api/clubs/{club_id}/follow")
@@ -1595,6 +1624,7 @@ def create_app(db_path=None, seed_path=None, demo_mode=None, live_sync=None, dat
         return Response("\r\n".join(folded)+"\r\n",media_type="text/calendar",headers={"Content-Disposition":f'attachment; filename="event-{event_id}.ics"'})
 
     messaging.register(app, store, current_user, optional_user, student_card)
+    social.register(app, store, current_user, student_card, public_club, messaging.notify, messaging.is_blocked)
     return app
 
 

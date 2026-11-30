@@ -18,11 +18,14 @@ All endpoints start `/api`. A Next.js route handler forwards to FastAPI on 127.0
 - PUT /profile {display_name?,major?,interests?,goals?,campus?,onboarded?,username?,grad_year?,bio?,profile_visibility?} -> User (username "" and grad_year 0 clear them; 409 if the username is taken)
 - PUT /profile/avatar (raw PNG/JPEG/WebP body, max 1 MB) -> User; DELETE /profile/avatar -> User
 - GET /profile/summary -> {stats: {clubs, events_going, saved, posts}, clubs: Club[], later: Club[], events: (Event & {rsvp, saved})[], activity: [{kind: 'post'|'comment', id, post_id, title, club_id, club_name, created_at, comment_count?, excerpt?}]} (signed-in user only)
-- GET /users/{id or username} -> {id, display_name, username, major, grad_year, campus, bio, interests, avatar_url, shared, is_self, can_message, blocked, managed_clubs, posts} (signed in; a private profile opened by id has only its name and managed clubs, and by username is 404)
+- GET /users/{id or netid} -> {id, netid, display_name, username, major, grad_year, campus, bio, interests, avatar_url, shared, is_self, relation: none|outgoing|incoming|friends|self, can_message, blocked, friend_count, managed_clubs, following: Club[]|null (friends only), posts} (signed in; a private profile shows only name, NetID, and managed clubs unless you're friends)
+- GET /friends -> {friends, incoming, outgoing}; PUT /friends/{id or netid} -> {relation} (asks, or accepts their request); DELETE /friends/{id or netid} (cancel, decline, or unfriend)
+- GET /friends/following -> [{club, friends: StudentCard[], latest, following}]
 - PUT, DELETE /users/{id}/block -> {blocked}
 - GET /clubs/{id}/managers -> {count, managers: StudentCard[], is_manager, conversation_id} (guests get only the count)
 - GET /inbox -> {conversations, notifications, unread: {messages, notifications}}; GET /inbox/unread -> {messages, notifications}
-- POST /conversations/direct {user_id, body}, POST /conversations/club {club_id, body} -> Thread (201)
+- POST /conversations/direct {user_id (id or NetID), body}, POST /conversations/club {club_id, body}, POST /conversations/group {members: NetIDs, name?, body} -> Thread (201)
+- POST /conversations/{id}/members {members}, PUT /conversations/{id}/name {name}, POST /conversations/{id}/leave (group members only)
 - GET /conversations/{id} -> Thread; POST /conversations/{id}/messages {body} -> Thread (201); POST /conversations/{id}/read -> unread counts (participants only, otherwise 404)
 - POST /notifications/read {id?} -> unread counts (no id marks all)
 - GET /users/{id}/avatar -> image (same visibility rule; private cache)

@@ -80,10 +80,17 @@ The navigation is **Home · Discover · Events · Social · Profile** (Social ho
 - **Home** greets signed-in students and shows their upcoming RSVPs and saved events, announcements (forum posts by the owners of clubs they follow), recommended clubs with the reason for each, live Rutgers events that match their interests, and quick links.
 - **There is no friends or connections feature**, and "events going" counts RSVPs, not confirmed attendance; the app has no check-in. Recommendations come from the club graph; nothing is a trained model and no match percentages are shown.
 
+## NetIDs, profile pages, and friends
+
+- **NetID.** Every account's identifier is the NetID part of its ScarletMail address (`abc123@scarletmail.rutgers.edu` → `abc123`), set on first sign-in and backfilled for older accounts. It's shown to signed-in students, is the profile link (`/u/abc123`), and is how you address messages and friend requests. Display names can change; NetIDs don't.
+- **Profile pages.** Every student's profile opens as a full page, from a post, comment, manager list, message, or `/u/<netid>`. A private profile shows only the name, NetID, and managed clubs.
+- **Friends** (`backend/social.py`). One student asks and the other accepts. Friends see each other's whole profile, even a private one, and the clubs each other follows, and can always message each other. Community → Friends lists requests and friends, adds by NetID, and shows "What your friends follow" (newest follows first). Blocking someone ends the friendship.
+
 ## Messages, club questions, and notifications
 
 Everything here is in `backend/messaging.py`, shown in **Social** under Messages and Notifications, and needs sign-in.
 
+- **New message** takes one NetID for a direct message or several for a **group chat** (up to 20 people). You can add friends and people who have messaged you directly (so a group can't get around the one-message limit); any member can add people that way, rename the group, or leave; the group ends when the last member leaves. New members see earlier messages.
 - **Direct messages.** The first message to someone is limited to one until they reply. Students can turn off new messages in Edit profile, block someone, or report a conversation. Starting more than 20 conversations in a day is refused.
 - **Ask about this club.** A tab on each club page sends a question to every current manager; any of them can reply. Former managers lose access. Clubs with no manager on ClRUb can't receive questions. The automatic, source-quoting assistant is on the same tab as "Quick answers".
 - **Club managers** are listed on the club page by display name for signed-in students (guests see a count).

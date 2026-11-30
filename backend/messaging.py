@@ -14,10 +14,12 @@ from fastapi import Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 MESSAGE_SCHEMA = """
-CREATE TABLE IF NOT EXISTS conversations(id TEXT PRIMARY KEY, kind TEXT NOT NULL CHECK(kind IN ('direct','club')), club_id TEXT REFERENCES clubs(id) ON DELETE CASCADE, starter_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, other_id TEXT REFERENCES users(id) ON DELETE CASCADE, pair_key TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL, last_message_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS conversations(id TEXT PRIMARY KEY, kind TEXT NOT NULL CHECK(kind IN ('direct','club','group')), club_id TEXT REFERENCES clubs(id) ON DELETE CASCADE, starter_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, other_id TEXT REFERENCES users(id) ON DELETE CASCADE, pair_key TEXT NOT NULL UNIQUE, name TEXT, created_at TEXT NOT NULL, last_message_at TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS conversations_starter_idx ON conversations(starter_id,last_message_at);
 CREATE INDEX IF NOT EXISTS conversations_other_idx ON conversations(other_id,last_message_at);
 CREATE INDEX IF NOT EXISTS conversations_club_idx ON conversations(club_id,last_message_at);
+CREATE TABLE IF NOT EXISTS conversation_members(conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, added_by TEXT, joined_at TEXT NOT NULL, PRIMARY KEY(conversation_id,user_id));
+CREATE INDEX IF NOT EXISTS conversation_members_user_idx ON conversation_members(user_id);
 CREATE TABLE IF NOT EXISTS messages(id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE, author_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, as_club INTEGER NOT NULL DEFAULT 0, body TEXT NOT NULL, created_at TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS messages_thread_idx ON messages(conversation_id,created_at);
 CREATE INDEX IF NOT EXISTS messages_author_idx ON messages(author_id);
@@ -32,12 +34,15 @@ THREAD_LIMIT = 200  # newest messages shown in one conversation
 NEW_DIRECT_PER_DAY = 20
 CLUB_UNANSWERED_MAX = 5
 NOTIFICATION_LIMIT = 50
+GROUP_MAX = 20  # members, including whoever started it
+NEW_GROUPS_PER_DAY = 10
 
 # Conversations this user takes part in: their own, or their clubs' questions from other students.
-MINE = "(c.starter_id=? OR c.other_id=? OR (c.kind='club' AND c.club_id IN (SELECT club_id FROM officers WHERE user_id=?)))"
+MINE = "(c.starter_id=? OR c.other_id=? OR (c.kind='club' AND c.club_id IN (SELECT club_id FROM officers WHERE user_id=?)) OR (c.kind='group' AND c.id IN (SELECT conversation_id FROM conversation_members WHERE user_id=?)))"
+MINE_ARGS = 4
 # A message is unread for someone on the other side of the conversation. Managers of one club are
 # on the same side, so a colleague's reply isn't unread.
-INCOMING = "((c.kind='direct' AND m.author_id<>?) OR (c.kind='club' AND ((c.starter_id=? AND m.as_club=1) OR (c.starter_id<>? AND m.as_club=0))))"
+INCOMING = "((c.kind IN ('direct','group') AND m.author_id<>?) OR (c.kind='club' AND ((c.starter_id=? AND m.as_club=1) OR (c.starter_id<>? AND m.as_club=0))))"
 
 
 def now_iso():
@@ -69,6 +74,23 @@ class ClubQuestion(MessageInput):
     club_id: str = Field(min_length=1, max_length=100)
 
 
+class GroupInput(MessageInput):
+    # A group started by adding people to a direct message begins without a message.
+    body: str = Field(default="", max_length=MESSAGE_MAX)
+    members: list[str] = Field(min_length=2, max_length=GROUP_MAX - 1)
+    name: str | None = Field(default=None, max_length=60)
+
+
+class AddMembers(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    members: list[str] = Field(min_length=1, max_length=GROUP_MAX - 1)
+
+
+class GroupName(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    name: str = Field(default="", max_length=60)
+
+
 class ReadNotifications(BaseModel):
     model_config = ConfigDict(extra="forbid")
     # None marks everything read.
@@ -89,12 +111,18 @@ def pair_key(a, b):
 
 
 def can_message(conn, viewer_id, row):
-    """May `viewer_id` write to the student in `row`? Someone who wrote to you can always be answered."""
+    """May `viewer_id` write to the student in `row`? Friends, and someone who wrote to you, always can."""
+    from .social import are_friends
     if viewer_id == row["id"] or is_blocked(conn, viewer_id, row["id"]):
         return False
-    if row["message_access"] == "students":
+    if row["message_access"] == "students" or are_friends(conn, viewer_id, row["id"]):
         return True
     return bool(conn.execute("SELECT 1 FROM messages m JOIN conversations c ON c.id=m.conversation_id WHERE c.pair_key=? AND m.author_id=?", (pair_key(viewer_id, row["id"]), row["id"])).fetchone())
+
+
+def has_written_to(conn, author_id, reader_id):
+    """True when `author_id` has sent `reader_id` a direct message."""
+    return bool(conn.execute("SELECT 1 FROM messages m JOIN conversations c ON c.id=m.conversation_id WHERE c.pair_key=? AND m.author_id=?", (pair_key(author_id, reader_id), author_id)).fetchone())
 
 
 def notify(conn, user_ids, kind, *, actor_id=None, club_id=None, post_id=None, comment_id=None, event_id=None):
@@ -141,13 +169,39 @@ def notify_event(conn, event, kind, actor_id):
 
 def participant(conn, conversation_id, user_id):
     """The conversation, or 404 for anyone who isn't part of it."""
-    row = None if "\x00" in conversation_id else conn.execute(f"SELECT c.* FROM conversations c WHERE c.id=? AND {MINE}", (conversation_id, user_id, user_id, user_id)).fetchone()
+    row = None if "\x00" in conversation_id else conn.execute(f"SELECT c.* FROM conversations c WHERE c.id=? AND {MINE}", (conversation_id, *(user_id,) * MINE_ARGS)).fetchone()
     if not row:
         raise HTTPException(404, "Conversation not found")
     return row
 
 
+def migrate(conn, kind, columns):
+    """Bring a database made before group chats up to date."""
+    if "name" not in columns(conn, "conversations"):
+        conn.execute("ALTER TABLE conversations ADD COLUMN name TEXT")
+    if kind == "postgres":
+        check = conn.execute("SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid='conversations'::regclass AND conname='conversations_kind_check'").fetchone()
+        if check and "group" not in check[0]:
+            conn.execute("ALTER TABLE conversations DROP CONSTRAINT conversations_kind_check")
+            conn.execute("ALTER TABLE conversations ADD CONSTRAINT conversations_kind_check CHECK (kind IN ('direct','club','group'))")
+        return
+    sql = conn.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='conversations'").fetchone()[0]
+    if "'group'" in sql:
+        return
+    # SQLite can't change a CHECK constraint, so the table is rebuilt with the same rows. Foreign keys
+    # are paused so dropping the old table doesn't delete messages with it.
+    conn.execute("PRAGMA foreign_keys=OFF")
+    conn.execute(sql.replace("CREATE TABLE conversations", "CREATE TABLE conversations_new", 1).replace("CHECK(kind IN ('direct','club'))", "CHECK(kind IN ('direct','club','group'))"))
+    conn.execute("INSERT INTO conversations_new SELECT * FROM conversations")
+    conn.execute("DROP TABLE conversations")
+    conn.execute("ALTER TABLE conversations_new RENAME TO conversations")
+    for statement in ("CREATE INDEX IF NOT EXISTS conversations_starter_idx ON conversations(starter_id,last_message_at)", "CREATE INDEX IF NOT EXISTS conversations_other_idx ON conversations(other_id,last_message_at)", "CREATE INDEX IF NOT EXISTS conversations_club_idx ON conversations(club_id,last_message_at)"):
+        conn.execute(statement)
+    conn.execute("PRAGMA foreign_keys=ON")
+
+
 def register(app, store, current_user, optional_user, student_card):
+    from .social import find_user
     def mark_read(conn, conversation_id, user_id, stamp):
         conn.execute("INSERT INTO conversation_reads(conversation_id,user_id,read_at) VALUES (?,?,?) ON CONFLICT(conversation_id,user_id) DO UPDATE SET read_at=excluded.read_at WHERE conversation_reads.read_at<excluded.read_at", (conversation_id, user_id, stamp))
 
@@ -158,6 +212,34 @@ def register(app, store, current_user, optional_user, student_card):
         conn.execute("INSERT INTO messages(id,conversation_id,author_id,as_club,body,created_at) VALUES (?,?,?,?,?,?)", (str(uuid.uuid4()), conversation["id"], user_id, int(as_club), body, stamp))
         conn.execute("UPDATE conversations SET last_message_at=? WHERE id=?", (stamp, conversation["id"]))
         mark_read(conn, conversation["id"], user_id, stamp)
+
+    def members_of(conn, conversation_id):
+        return conn.execute("SELECT u.* FROM conversation_members m JOIN users u ON u.id=m.user_id WHERE m.conversation_id=? ORDER BY m.joined_at,u.display_name", (conversation_id,)).fetchall()
+
+    def addable(conn, user, refs, existing=()):
+        """Resolve NetIDs or ids to people the caller may add to a group: friends, and people who have
+        messaged them directly. Otherwise a group would get around the one-message limit for strangers."""
+        from .social import are_friends
+        rows, seen = [], set(existing) | {user["id"]}
+        for ref in refs:
+            row = find_user(conn, ref)
+            if not row:
+                raise HTTPException(404, f"No student has the NetID {ref.strip()[:30]}")
+            if row["id"] in seen:
+                continue
+            if not can_message(conn, user["id"], row):
+                raise HTTPException(403, f"You can't add {row['display_name']} to a group")
+            if not (are_friends(conn, user["id"], row["id"]) or has_written_to(conn, row["id"], user["id"])):
+                raise HTTPException(403, f"You can add {row['display_name']} once you're friends or they've messaged you")
+            seen.add(row["id"])
+            rows.append(row)
+        return rows
+
+    def join(conn, conversation, rows, added_by):
+        for row in rows:
+            conn.execute("INSERT INTO conversation_members(conversation_id,user_id,added_by,joined_at) VALUES (?,?,?,?) ON CONFLICT DO NOTHING", (conversation["id"], row["id"], added_by, now_iso()))
+            # Earlier messages aren't counted as unread for someone who just joined.
+            mark_read(conn, conversation["id"], row["id"], conversation["last_message_at"])
 
     def open_conversation(conn, key, kind, user_id, other_id=None, club_id=None):
         row = conn.execute("SELECT * FROM conversations WHERE pair_key=?", (key,)).fetchone()
@@ -172,7 +254,7 @@ def register(app, store, current_user, optional_user, student_card):
         return conn.execute("SELECT * FROM conversations WHERE id=?", (conversation_id,)).fetchone()
 
     def send_direct(conn, user, target_id, body):
-        target = None if "\x00" in target_id else conn.execute("SELECT * FROM users WHERE id=?", (target_id,)).fetchone()
+        target = find_user(conn, target_id)
         if not target:
             raise HTTPException(404, "Student not found")
         if target["id"] == user["id"]:
@@ -212,7 +294,7 @@ def register(app, store, current_user, optional_user, student_card):
     def conversation_list(conn, user, only=None):
         me = user["id"]
         rows = conn.execute(f"""SELECT c.*,cl.payload AS club_payload FROM conversations c LEFT JOIN clubs cl ON cl.id=c.club_id
-            WHERE {MINE} {'AND c.id=?' if only else ''} ORDER BY c.last_message_at DESC LIMIT 100""", (me, me, me, *([only] if only else []))).fetchall()
+            WHERE {MINE} {'AND c.id=?' if only else ''} ORDER BY c.last_message_at DESC LIMIT 100""", (*(me,) * MINE_ARGS, *([only] if only else []))).fetchall()
         if not rows:
             return []
         ids = [r["id"] for r in rows]
@@ -222,19 +304,27 @@ def register(app, store, current_user, optional_user, student_card):
             WHERE c.id IN ({marks}) AND {INCOMING} AND (r.read_at IS NULL OR m.created_at>r.read_at) GROUP BY c.id""", (me, *ids, me, me, me))}
         last = {r["conversation_id"]: r for r in conn.execute(f"SELECT m.conversation_id,m.body,m.author_id,m.as_club FROM messages m WHERE m.conversation_id IN ({marks}) AND m.created_at=(SELECT MAX(x.created_at) FROM messages x WHERE x.conversation_id=m.conversation_id)", ids)}
         authors = {(r[0], r[1]) for r in conn.execute(f"SELECT DISTINCT conversation_id,author_id FROM messages WHERE conversation_id IN ({marks})", ids)}
-        wanted = sorted({r["other_id"] if r["starter_id"] == me else r["starter_id"] for r in rows if r["kind"] == "direct" or r["starter_id"] != me})
+        wanted = sorted({r["other_id"] if r["starter_id"] == me else r["starter_id"] for r in rows if r["kind"] == "direct" or (r["kind"] == "club" and r["starter_id"] != me)})
+        groups = {}
+        group_ids = [r["id"] for r in rows if r["kind"] == "group"]
+        if group_ids:
+            for member in conn.execute(f"SELECT m.conversation_id,u.* FROM conversation_members m JOIN users u ON u.id=m.user_id WHERE m.conversation_id IN ({','.join('?' * len(group_ids))}) ORDER BY m.joined_at,u.display_name", group_ids):
+                groups.setdefault(member["conversation_id"], []).append(member)
         people = {p["id"]: p for p in conn.execute(f"SELECT * FROM users WHERE id IN ({','.join('?' * len(wanted))})", wanted)} if wanted else {}
         out = []
         for row in rows:
             mine, direct = side(row, me), row["kind"] == "direct"
             other_id = row["other_id"] if row["starter_id"] == me else row["starter_id"]
-            card = student_card(people[other_id], user) if other_id in people else None
+            card = student_card(people[other_id], user, conn) if other_id in people and row["kind"] != "group" else None
+            members = [student_card(m, user, conn) for m in groups.get(row["id"], [])]
+            others = [m["display_name"].split(" ")[0] for m in members if m["id"] != me]
             club = json.loads(row["club_payload"]) if row["club_payload"] else None
             tail = last.get(row["id"])  # None when every message's author has deleted their account
             i_wrote, they_wrote = (row["id"], me) in authors, (row["id"], other_id) in authors
             out.append({
                 "id": row["id"], "kind": row["kind"], "side": mine,
-                "title": card["display_name"] if card else club["name"] if club else "Conversation",
+                "title": (row["name"] or (", ".join(others[:3]) + (f" and {len(others) - 3} more" if len(others) > 3 else "") if others else "Just you")) if row["kind"] == "group" else card["display_name"] if card else club["name"] if club else "Conversation",
+                "name": row["name"], "members": members if row["kind"] == "group" else None,
                 "person": card,
                 "club": {key: club.get(key) for key in ("id", "name", "category", "color", "logo_url")} if club else None,
                 "last_message": tail["body"][:140] if tail else "", "last_is_mine": bool(tail and tail["author_id"] == me),
@@ -259,6 +349,8 @@ def register(app, store, current_user, optional_user, student_card):
                 can_reply, note = False, "You blocked this student." if summary["blocked_by_me"] else "You can't message this student."
             elif summary["awaiting_reply"]:
                 can_reply, note = False, "You can send another message after they reply."
+        elif row["kind"] == "group":
+            pass  # every member can write
         elif summary["side"] == "student" and not conn.execute("SELECT 1 FROM officers WHERE club_id=?", (row["club_id"],)).fetchone():
             can_reply, note = False, "No one manages this club on ClRUb right now."
         return {**summary, "can_reply": can_reply, "reply_note": note, "messages": [
@@ -267,7 +359,7 @@ def register(app, store, current_user, optional_user, student_card):
     def unread_counts(conn, user_id):
         messages = conn.execute(f"""SELECT COUNT(*) FROM conversations c JOIN messages m ON m.conversation_id=c.id
             LEFT JOIN conversation_reads r ON r.conversation_id=c.id AND r.user_id=?
-            WHERE {MINE} AND {INCOMING} AND (r.read_at IS NULL OR m.created_at>r.read_at)""", (user_id,) * 7).fetchone()[0]
+            WHERE {MINE} AND {INCOMING} AND (r.read_at IS NULL OR m.created_at>r.read_at)""", (user_id,) * (MINE_ARGS + 4)).fetchone()[0]
         notes = conn.execute("SELECT COUNT(*) FROM notifications WHERE user_id=? AND read_at IS NULL", (user_id,)).fetchone()[0]
         return {"messages": messages, "notifications": notes}
 
@@ -308,6 +400,60 @@ def register(app, store, current_user, optional_user, student_card):
         with store.connect() as conn:
             return detail(conn, send_to_club(conn, user, body.club_id, body.body), user)
 
+    @app.post("/api/conversations/group", status_code=201)
+    def start_group(body: GroupInput, user=Depends(current_user)):
+        with store.connect() as conn:
+            rows = addable(conn, user, body.members)
+            if len(rows) < 2:
+                raise HTTPException(422, "A group needs at least two other people. Message one person directly instead.")
+            since = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat(timespec="microseconds")
+            if conn.execute("SELECT COUNT(*) FROM conversations WHERE kind='group' AND starter_id=? AND created_at>?", (user["id"], since)).fetchone()[0] >= NEW_GROUPS_PER_DAY:
+                raise HTTPException(429, "You've started a lot of groups today. Try again tomorrow.")
+            conversation_id, stamp = str(uuid.uuid4()), now_iso()
+            conn.execute("INSERT INTO conversations(id,kind,starter_id,pair_key,name,created_at,last_message_at) VALUES (?,?,?,?,?,?,?)", (conversation_id, "group", user["id"], "group:" + conversation_id, body.name or None, stamp, stamp))
+            conversation = conn.execute("SELECT * FROM conversations WHERE id=?", (conversation_id,)).fetchone()
+            join(conn, conversation, [conn.execute("SELECT * FROM users WHERE id=?", (user["id"],)).fetchone(), *rows], user["id"])
+            if body.body:
+                insert_message(conn, conversation, user["id"], False, body.body)
+            return detail(conn, conversation_id, user)
+
+    def group_of(conn, conversation_id, user):
+        row = participant(conn, conversation_id, user["id"])
+        if row["kind"] != "group":
+            raise HTTPException(404, "Conversation not found")
+        return row
+
+    @app.post("/api/conversations/{conversation_id}/members")
+    def add_members(conversation_id: str, body: AddMembers, user=Depends(current_user)):
+        with store.connect() as conn:
+            conn.lock("group:" + conversation_id)
+            row = group_of(conn, conversation_id, user)
+            current = [m["id"] for m in members_of(conn, row["id"])]
+            rows = addable(conn, user, body.members, current)
+            if len(current) + len(rows) > GROUP_MAX:
+                raise HTTPException(409, f"Groups can have at most {GROUP_MAX} people")
+            join(conn, row, rows, user["id"])
+            return detail(conn, conversation_id, user)
+
+    @app.put("/api/conversations/{conversation_id}/name")
+    def rename_group(conversation_id: str, body: GroupName, user=Depends(current_user)):
+        with store.connect() as conn:
+            group_of(conn, conversation_id, user)
+            conn.execute("UPDATE conversations SET name=? WHERE id=?", (body.name or None, conversation_id))
+            return detail(conn, conversation_id, user)
+
+    @app.post("/api/conversations/{conversation_id}/leave")
+    def leave_group(conversation_id: str, user=Depends(current_user)):
+        """Leave a group. Your earlier messages stay; the group ends when its last member leaves."""
+        with store.connect() as conn:
+            conn.lock("group:" + conversation_id)
+            group_of(conn, conversation_id, user)
+            conn.execute("DELETE FROM conversation_members WHERE conversation_id=? AND user_id=?", (conversation_id, user["id"]))
+            conn.execute("DELETE FROM conversation_reads WHERE conversation_id=? AND user_id=?", (conversation_id, user["id"]))
+            if not conn.execute("SELECT 1 FROM conversation_members WHERE conversation_id=?", (conversation_id,)).fetchone():
+                conn.execute("DELETE FROM conversations WHERE id=?", (conversation_id,))
+            return unread_counts(conn, user["id"])
+
     @app.get("/api/conversations/{conversation_id}")
     def conversation(conversation_id: str, user=Depends(current_user)):
         with store.connect() as conn:
@@ -317,7 +463,10 @@ def register(app, store, current_user, optional_user, student_card):
     def reply(conversation_id: str, body: MessageInput, user=Depends(current_user)):
         with store.connect() as conn:
             row = participant(conn, conversation_id, user["id"])
-            if row["kind"] == "direct":
+            if row["kind"] == "group":
+                conn.lock(row["pair_key"])
+                insert_message(conn, participant(conn, conversation_id, user["id"]), user["id"], False, body.body)
+            elif row["kind"] == "direct":
                 send_direct(conn, user, row["other_id"] if row["starter_id"] == user["id"] else row["starter_id"], body.body)
             elif side(row, user["id"]) == "student":
                 send_to_club(conn, user, row["club_id"], body.body)
@@ -336,11 +485,15 @@ def register(app, store, current_user, optional_user, student_card):
     @app.put("/api/users/{user_id}/block")
     def block(user_id: str, user=Depends(current_user)):
         with store.connect() as conn:
-            if "\x00" in user_id or not conn.execute("SELECT 1 FROM users WHERE id=?", (user_id,)).fetchone():
+            target = find_user(conn, user_id)
+            if not target:
                 raise HTTPException(404, "Student not found")
+            user_id = target["id"]
             if user_id == user["id"]:
                 raise HTTPException(422, "You can't block yourself")
             conn.execute("INSERT INTO user_blocks VALUES (?,?,?) ON CONFLICT DO NOTHING", (user["id"], user_id, now_iso()))
+            # Blocking also ends a friendship or request between the two.
+            conn.execute("DELETE FROM friendships WHERE (requester_id=? AND addressee_id=?) OR (requester_id=? AND addressee_id=?)", (user["id"], user_id, user_id, user["id"]))
         return {"blocked": True}
 
     @app.delete("/api/users/{user_id}/block")
@@ -358,4 +511,4 @@ def register(app, store, current_user, optional_user, student_card):
         with store.connect() as conn:
             rows = conn.execute("SELECT u.* FROM users u JOIN officers o ON o.user_id=u.id WHERE o.club_id=? ORDER BY u.display_name,u.id", (club_id,)).fetchall()
             existing = conn.execute("SELECT id FROM conversations WHERE pair_key=?", (f"club:{club_id}:{viewer['id']}",)).fetchone() if viewer else None
-        return {"count": len(rows), "managers": [student_card(r, viewer) for r in rows] if viewer else [], "is_manager": bool(viewer and any(r["id"] == viewer["id"] for r in rows)), "conversation_id": existing[0] if existing else None}
+            return {"count": len(rows), "managers": [student_card(r, viewer, conn) for r in rows] if viewer else [], "is_manager": bool(viewer and any(r["id"] == viewer["id"] for r in rows)), "conversation_id": existing[0] if existing else None}

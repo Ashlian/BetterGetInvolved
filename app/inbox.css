@@ -61,3 +61,54 @@
   .inbox-layout.has-thread .conversation-list,.thread-placeholder{display:none}
   .thread-back{display:inline-flex}
 }
+/* New message, group chats, friends, and other students' profile pages */
+.conversation-list-top{display:flex;justify-content:flex-end;padding:10px 12px;border-bottom:.5px solid var(--separator)}
+.group-avatar{display:inline-grid;place-items:center;width:42px;height:42px;flex-shrink:0;border-radius:50%;background:var(--accent-soft);color:var(--accent)}
+.thread-header .group-avatar{width:38px;height:38px}
+.new-message h2{font-size:var(--t-headline)}
+.field-label{font-size:var(--t-subhead);font-weight:600}
+.text-field{width:100%;min-height:44px;padding:10px 14px;border:0;border-radius:12px;background:var(--fill);outline:none}
+.text-field:focus{box-shadow:0 0 0 3px var(--accent-soft),inset 0 0 0 1px var(--accent)}
+.group-settings{display:grid;gap:10px;padding:12px;border-radius:14px;background:var(--surface-2)}
+.inline-form{display:flex;gap:8px;align-items:center}
+.inline-form .text-field{flex:1;min-width:0}
+.people-list{list-style:none;margin:0;padding:0;overflow:hidden}
+.people-list li{display:flex;align-items:center;gap:8px;padding-right:10px}
+.people-list.surface li+li{border-top:.5px solid var(--separator)}
+.person-row{flex:1;min-width:0;gap:12px;min-height:56px;padding:8px 12px;border-radius:12px}
+.person-row:hover{background:var(--fill)}
+.person-row>span{display:flex;flex-direction:column;min-width:0}
+.person-row strong{overflow-wrap:anywhere}
+.person-row small{font-size:var(--t-footnote);color:var(--label-2)}
+.people-actions{display:flex;align-items:center;gap:6px;flex-shrink:0}
+.friends-page{display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,380px);gap:22px;align-items:start}
+.friends-main{display:grid;gap:18px}
+.friends-main>section+section{margin-top:0}
+.friend-add{display:grid;gap:10px;padding:16px}
+.friend-add label{display:flex;align-items:center;gap:8px;font-weight:600}
+.friend-add-row{display:flex;gap:8px;align-items:center}
+.friend-add .prefixed-input{flex:1;display:flex;align-items:center;min-height:44px;padding:0 12px;border-radius:12px;background:var(--fill)}
+.friend-add .prefixed-input input{flex:1;min-width:0;border:0;background:none;outline:none;padding:10px 4px}
+.friend-add .prefixed-input:focus-within{box-shadow:0 0 0 3px var(--accent-soft),inset 0 0 0 1px var(--accent)}
+.friends-feed{display:grid;gap:10px}
+.friends-feed h3{display:flex;align-items:center;gap:8px}
+.friends-feed h3 svg{color:var(--accent)}
+.feed-row{gap:12px;min-height:60px;padding:10px 12px}
+.feed-row:hover{background:var(--fill)}
+.feed-copy{flex:1;min-width:0;display:flex;flex-direction:column}
+.feed-copy small{font-size:var(--t-footnote);color:var(--label-2)}
+.avatar-stack{display:flex}
+.avatar-stack .user-avatar{box-shadow:0 0 0 2px var(--surface)}
+.avatar-stack .user-avatar+.user-avatar{margin-left:-8px}
+.feed-mine{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--accent-soft);color:var(--accent)}
+.person-page .private-note{margin-top:2px}
+.person-counts{font-size:var(--t-subhead);color:var(--label-2)}
+.person-counts strong{color:var(--label)}
+.person-actions{display:flex;flex-wrap:wrap;gap:8px}
+.person-confirm{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;font-size:var(--t-subhead)}
+.person-page .mini-posts{padding:4px 16px}
+.field-note{font-size:var(--t-footnote);font-weight:400;color:var(--label-2)}
+@media (max-width:860px){.friends-page{grid-template-columns:minmax(0,1fr)}}
+.thread-header .thread-person{flex:1;min-width:0}
+.thread-add{flex-shrink:0}
+@media (max-width:480px){.thread-add span{display:none}.thread-add{padding:0 10px}}

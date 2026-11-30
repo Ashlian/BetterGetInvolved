@@ -182,7 +182,7 @@ def test_manager_names_are_for_signed_in_students_and_respect_privacy(api):
     own(db, boss)
     sign_in(client, 2)
     found = client.get("/api/clubs/chess/managers").json()
-    assert found["managers"] == [{"id": boss["id"], "display_name": "Student", "shared": False, "username": None, "avatar_url": None}]
+    assert found["managers"] == [{"id": boss["id"], "netid": "s1", "display_name": "Student", "shared": False, "username": None, "avatar_url": None}]
     card = client.get(f"/api/users/{boss['id']}").json()
     assert card["shared"] is False and card["bio"] == "" and card["username"] is None and card["posts"] == []
     assert [c["id"] for c in card["managed_clubs"]] == ["chess"]

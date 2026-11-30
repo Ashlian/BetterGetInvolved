@@ -37,19 +37,28 @@ export type User = {
   /** Who may start a direct message with you. People you wrote to can always answer. */
   message_access: 'students' | 'none';
   avatar_url: string | null;
+  /** The NetID part of the ScarletMail address: the profile's public identifier, shown to signed-in students. */
+  netid: string;
 };
 /** Another student's profile, as they chose to share it. */
-export type StudentProfile = Pick<User, 'id' | 'display_name' | 'username' | 'major' | 'grad_year' | 'campus' | 'bio' | 'interests' | 'avatar_url'>;
+export type StudentProfile = Pick<User, 'id' | 'netid' | 'display_name' | 'username' | 'major' | 'grad_year' | 'campus' | 'bio' | 'interests' | 'avatar_url'>;
 /** Short form used in lists. A private profile shows only the name. */
-export type StudentCard = {id: string; display_name: string; shared: boolean; username: string | null; avatar_url: string | null};
+export type StudentCard = {id: string; netid: string; display_name: string; shared: boolean; username: string | null; avatar_url: string | null};
 export type ClubRef = Pick<Club, 'id' | 'name' | 'category' | 'color' | 'logo_url'>;
 /** A student's profile dialog. When `shared` is false, only the name and managed clubs are filled in. */
-export type StudentDetail = StudentProfile & {shared: boolean; is_self: boolean; can_message: boolean; blocked: boolean; managed_clubs: ClubRef[]; posts: {id: string; title: string; club_name: string; created_at: string}[]};
+export type Relation = 'none' | 'outgoing' | 'incoming' | 'friends' | 'self';
+/** A profile page. When `shared` is false, only the name, NetID, and managed clubs are filled in; `following` is for friends only. */
+export type StudentDetail = StudentProfile & {shared: boolean; is_self: boolean; relation: Relation; can_message: boolean; blocked: boolean; friend_count: number | null; managed_clubs: ClubRef[]; following: Club[] | null; posts: {id: string; title: string; club_name: string; created_at: string}[]};
+export type FriendList = {friends: (StudentCard & {since: string})[]; incoming: (StudentCard & {since: string})[]; outgoing: (StudentCard & {since: string})[]};
+/** Clubs friends follow, most recent first. */
+export type FriendsFollowing = {club: Club; friends: StudentCard[]; latest: string | null; following: boolean}[];
 /** Names are only sent to signed-in students; guests get the count. */
 export type ClubManagers = {count: number; managers: StudentCard[]; is_manager: boolean; conversation_id: string | null};
 export type Unread = {messages: number; notifications: number};
 export type Conversation = {
-  id: string; kind: 'direct' | 'club';
+  id: string; kind: 'direct' | 'club' | 'group';
+  /** Groups only: the chosen name (the title falls back to members' names) and the members. */
+  name?: string | null; members?: StudentCard[] | null;
   /** 'club' when you are answering as one of the club's managers. */
   side: 'student' | 'club';
   title: string; person: StudentCard | null; club: ClubRef | null; last_message: string; last_is_mine: boolean; last_message_at: string;
@@ -57,7 +66,7 @@ export type Conversation = {
 };
 export type ConversationThread = Conversation & {can_reply: boolean; reply_note: string; blocked_by_me: boolean; messages: {id: string; body: string; created_at: string; mine: boolean; as_club: boolean; author_id: string; author_name: string}[]};
 export type Notification = {
-  id: string; kind: 'comment' | 'reply' | 'announcement' | 'event_new' | 'event_changed' | 'event_cancelled' | 'event_back'; created_at: string; read: boolean;
+  id: string; kind: 'comment' | 'reply' | 'announcement' | 'event_new' | 'event_changed' | 'event_cancelled' | 'event_back' | 'friend_request' | 'friend_accepted'; created_at: string; read: boolean;
   actor_id: string | null; actor_name: string | null; club_id: string | null; club_name: string; post_id: string | null; event_id: string | null; title: string; excerpt: string;
 };
 export type Inbox = {conversations: Conversation[]; notifications: Notification[]; unread: Unread};
