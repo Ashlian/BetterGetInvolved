@@ -76,6 +76,7 @@ export default function InboxPage({tab, conversationId, onConversation, unread, 
     if (!item.read) void markRead(item.id);
     if (item.event_id) onOpenEvent(item.event_id);
     else if (item.kind.startsWith('friend_') && item.actor_id) onOpenProfile(item.actor_id);
+    else if (item.kind === 'manager_added' && item.club_id) onOpenClub(item.club_id);
   }
 
   return <div className="inbox-page">
@@ -187,6 +188,7 @@ const NOTICE: Record<Notification['kind'], {icon: typeof Bell; text: (n: Notific
   event_back: {icon: CalendarDays, text: () => 'A cancelled event on your list is back on'},
   friend_request: {icon: UserPlus, text: n => `${n.actor_name ?? 'Someone'} sent you a friend request`},
   friend_accepted: {icon: Users, text: n => `${n.actor_name ?? 'Someone'} accepted your friend request`},
+  manager_added: {icon: Users, text: n => `${n.actor_name ?? 'Someone'} made you a manager of ${cleanName(n.club_name)}`},
 };
 
 function NotificationRow({item, onOpen}: {item: Notification; onOpen: () => void}) {

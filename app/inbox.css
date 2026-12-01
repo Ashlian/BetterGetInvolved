@@ -112,3 +112,6 @@
 .thread-header .thread-person{flex:1;min-width:0}
 .thread-add{flex-shrink:0}
 @media (max-width:480px){.thread-add span{display:none}.thread-add{padding:0 10px}}
+.manager-list{margin-bottom:14px}
+.manager-add .inline-form input{flex:1;min-width:0}
+.person-row{display:flex;align-items:center}

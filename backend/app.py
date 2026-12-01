@@ -224,6 +224,18 @@ class Profile(Input):
         return list(dict.fromkeys(item.strip() for item in value)) if value is not None else value
 
 
+class ManagerInput(Input):
+    netid: str = Field(min_length=1, max_length=40)
+
+    @field_validator("netid")
+    @classmethod
+    def valid_netid(cls, value):
+        value = value.strip().lower().lstrip("@").split("@")[0]
+        if not re.fullmatch(r"[a-z0-9]{1,30}", value):
+            raise ValueError("Enter a NetID: letters and numbers, like abc123")
+        return value
+
+
 class GoogleCredential(Input):
     credential: str = Field(min_length=20, max_length=4096)
 
@@ -381,6 +393,7 @@ CREATE TABLE IF NOT EXISTS graph_edges(src TEXT NOT NULL, dst TEXT NOT NULL, kin
 CREATE INDEX IF NOT EXISTS graph_edges_dst_idx ON graph_edges(dst);
 CREATE TABLE IF NOT EXISTS user_avatars(user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, content_type TEXT NOT NULL, data TEXT NOT NULL, updated_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS club_logos(club_id TEXT PRIMARY KEY REFERENCES clubs(id) ON DELETE CASCADE, content_type TEXT NOT NULL, data TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS club_manager_sources(club_id TEXT NOT NULL REFERENCES clubs(id) ON DELETE CASCADE, email TEXT NOT NULL, found_at TEXT NOT NULL, PRIMARY KEY(club_id,email));
 CREATE TABLE IF NOT EXISTS club_owner_invites(email TEXT NOT NULL, club_id TEXT NOT NULL REFERENCES clubs(id) ON DELETE CASCADE, created_at TEXT NOT NULL, PRIMARY KEY(email,club_id));
 CREATE TABLE IF NOT EXISTS follows(user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, club_id TEXT NOT NULL REFERENCES clubs(id), PRIMARY KEY(user_id,club_id));
 CREATE TABLE IF NOT EXISTS bookmarks(user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, club_id TEXT NOT NULL REFERENCES clubs(id), PRIMARY KEY(user_id,club_id));
@@ -467,7 +480,7 @@ class Store:
                 conn.execute("ALTER TABLE follows ADD COLUMN created_at TEXT")
             messaging.migrate(conn, self.db.kind, self.columns)
 
-    def initialize(self, seed_path, demo_mode):
+    def initialize(self, seed_path, demo_mode, email_domains=(DEFAULT_EMAIL_DOMAINS,)):
         self.db.create_schema(SCHEMA)
         self.migrate()
         with self.connect() as conn:
@@ -511,6 +524,23 @@ class Store:
             else:
                 # A previously used demo database must not preserve known logins.
                 conn.execute("DELETE FROM users WHERE id IN ('demo-student','demo-officer')")
+        # After the clubs are loaded, so a new database's clubs are scanned too.
+        self.scan_club_managers(email_domains)
+
+    def scan_club_managers(self, email_domains):
+        """Make each address on the allowed domains found in a club's info (usually its contact
+        email) a manager: right away if the account exists, otherwise on first sign-in. Each address
+        is used once per club, so a manager removed later isn't added back."""
+        pattern = re.compile(r"[A-Za-z0-9._%+-]+@(?:" + "|".join(re.escape(d) for d in email_domains) + r")\b", re.I)
+        with self.connect() as conn:
+            done = {(r[0], r[1]) for r in conn.execute("SELECT club_id,email FROM club_manager_sources")}
+            for club_id, payload in conn.execute("SELECT id,payload FROM clubs").fetchall():
+                club = json.loads(payload)
+                text = " ".join([club.get("contact_email") or "", *(str(club.get(key) or "") for key in CLUB_TEXT_FIELDS), *(f"{faq.get('question', '')} {faq.get('answer', '')}" for faq in club.get("faqs") or [])])
+                for email in sorted({match.lower() for match in pattern.findall(text)}):
+                    if (club_id, email) not in done:
+                        conn.execute("INSERT INTO club_manager_sources(club_id,email,found_at) VALUES (?,?,?) ON CONFLICT DO NOTHING", (club_id, email, now_iso()))
+                        grant_club_owner(conn, club_id, email)
 
     def load_graph(self):
         """(fingerprint, edges) of the stored club graph, or (None, [])."""
@@ -697,7 +727,7 @@ def create_app(db_path=None, seed_path=None, demo_mode=None, live_sync=None, dat
             return
         with ready_lock:
             if not ready["done"]:
-                store.initialize(seed_path, demo_mode)
+                store.initialize(seed_path, demo_mode, email_domains)
                 ready["done"] = True
 
     @asynccontextmanager
@@ -1457,6 +1487,58 @@ def create_app(db_path=None, seed_path=None, demo_mode=None, live_sync=None, dat
                 any_event(body.target_id) if body.kind == "event" else store.record("clubs",body.target_id)
             conn.execute("INSERT INTO reports VALUES (?,?,?,?,?,?)",(str(uuid.uuid4()),user["id"],body.kind,body.target_id,body.reason,now_iso()))
         return {"ok":True}
+
+    def manager_list(conn, club_id, user):
+        rows = conn.execute("SELECT u.* FROM users u JOIN officers o ON o.user_id=u.id WHERE o.club_id=? ORDER BY u.display_name,u.id", (club_id,)).fetchall()
+        pending = [r[0] for r in conn.execute("SELECT email FROM club_owner_invites WHERE club_id=? ORDER BY email", (club_id,))]
+        domain = "@" + email_domains[0]
+        return {"managers": [{**student_card(row, user, conn), "is_you": row["id"] == user["id"]} for row in rows],
+                # Not signed in yet: they become managers the first time they do.
+                "pending": [{"netid": email[:-len(domain)] if email.endswith(domain) else email} for email in pending]}
+
+    def club_for_managers(club_id, user):
+        club_id = club_id.replace("\x00", "")
+        store.record("clubs", club_id)
+        officer_scope(user, club_id)
+        return club_id
+
+    @app.get("/api/officer/clubs/{club_id}/managers")
+    def list_managers(club_id: str, user=Depends(officer)):
+        club_id = club_for_managers(club_id, user)
+        with store.connect() as conn:
+            return manager_list(conn, club_id, user)
+
+    @app.post("/api/officer/clubs/{club_id}/managers", status_code=201)
+    def add_manager(club_id: str, body: ManagerInput, user=Depends(officer)):
+        """Add a manager by NetID. Without an account yet, they become one on first sign-in."""
+        club_id = club_for_managers(club_id, user)
+        with store.connect() as conn:
+            conn.lock("managers:" + club_id)
+            row = conn.execute("SELECT * FROM users WHERE netid=?", (body.netid,)).fetchone()
+            if row:
+                if conn.execute("SELECT 1 FROM officers WHERE user_id=? AND club_id=?", (row["id"], club_id)).fetchone():
+                    raise HTTPException(409, f"{row['display_name']} already manages this club")
+                conn.execute("INSERT INTO officers(user_id,club_id) VALUES (?,?)", (row["id"], club_id))
+                messaging.notify(conn, [row["id"]], "manager_added", actor_id=user["id"], club_id=club_id)
+            else:
+                conn.execute("INSERT INTO club_owner_invites(email,club_id,created_at) VALUES (?,?,?) ON CONFLICT DO NOTHING", (f"{body.netid}@{email_domains[0]}", club_id, now_iso()))
+            return manager_list(conn, club_id, user)
+
+    @app.delete("/api/officer/clubs/{club_id}/managers/{netid}")
+    def remove_manager(club_id: str, netid: str, user=Depends(officer)):
+        """Remove a manager or a pending one, including yourself. Managers are trusted with this."""
+        club_id = club_for_managers(club_id, user)
+        netid = netid.strip().lower().lstrip("@")[:60].replace("\x00", "")
+        with store.connect() as conn:
+            conn.lock("managers:" + club_id)
+            row = conn.execute("SELECT id FROM users WHERE netid=?", (netid,)).fetchone()
+            if row:
+                conn.execute("DELETE FROM officers WHERE user_id=? AND club_id=?", (row["id"], club_id))
+            conn.execute("DELETE FROM club_owner_invites WHERE club_id=? AND (email=? OR email=?)", (club_id, f"{netid}@{email_domains[0]}", netid))
+            left = {"removed_self": bool(row and row["id"] == user["id"])}
+            if left["removed_self"] and user["role"] != "admin":
+                return {**left, "managers": [], "pending": []}
+            return {**left, **manager_list(conn, club_id, user)}
 
     @app.get("/api/officer/clubs")
     def officer_clubs(user=Depends(officer)):

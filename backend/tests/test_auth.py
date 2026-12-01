@@ -177,7 +177,8 @@ def test_pending_owner_gets_club_manager_access_at_first_sign_in(api):
     assert client.get("/api/auth/me").json()["managed_club_ids"] == ["chess"]
     assert [c["id"] for c in client.get("/api/officer/clubs").json()] == ["chess"]
     with sqlite3.connect(db) as conn:
-        assert conn.execute("SELECT COUNT(*) FROM club_owner_invites").fetchone()[0] == 0
+        # Only this owner's invite is used up; others (like a club contact's) stay pending.
+        assert conn.execute("SELECT COUNT(*) FROM club_owner_invites WHERE email=?", (f"owner@{DOMAIN}",)).fetchone()[0] == 0
     # An existing account is granted immediately.
     assert grant(db, "bio", f"owner@{DOMAIN}") == "granted"
     assert client.get("/api/auth/me").json()["managed_club_ids"] == ["bio", "chess"]

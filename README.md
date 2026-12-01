@@ -80,6 +80,11 @@ The navigation is **Home · Discover · Events · Social · Profile** (Social ho
 - **Home** greets signed-in students and shows their upcoming RSVPs and saved events, announcements (forum posts by the owners of clubs they follow), recommended clubs with the reason for each, live Rutgers events that match their interests, and quick links.
 - **There is no friends or connections feature**, and "events going" counts RSVPs, not confirmed attendance; the app has no check-in. Recommendations come from the club graph; nothing is a trained model and no match percentages are shown.
 
+## Club managers
+
+- **From club info.** On startup, every ScarletMail address found in a club's information (nearly always its contact email) becomes a manager of that club: right away if that account exists, otherwise the first time they sign in. Each address is used once, so someone a manager removes isn't added back. About a third of the imported clubs list a ScarletMail contact.
+- **In the app.** In the club manager, **Managers** on each club lists its managers. Any manager can add someone by NetID (they get a notification, or become a manager on first sign-in) and remove anyone, including themselves; the app warns before the last manager leaves. `scripts/manage_clubs.py` still works for admins.
+
 ## NetIDs, profile pages, and friends
 
 - **NetID.** Every account's identifier is the NetID part of its ScarletMail address (`abc123@scarletmail.rutgers.edu` → `abc123`), set on first sign-in and backfilled for older accounts. It's shown to signed-in students, is the profile link (`/u/abc123`), and is how you address messages and friend requests. Display names can change; NetIDs don't.

@@ -49,6 +49,8 @@ export type ClubRef = Pick<Club, 'id' | 'name' | 'category' | 'color' | 'logo_ur
 export type Relation = 'none' | 'outgoing' | 'incoming' | 'friends' | 'self';
 /** A profile page. When `shared` is false, only the name, NetID, and managed clubs are filled in; `following` is for friends only. */
 export type StudentDetail = StudentProfile & {shared: boolean; is_self: boolean; relation: Relation; can_message: boolean; blocked: boolean; friend_count: number | null; managed_clubs: ClubRef[]; following: Club[] | null; posts: {id: string; title: string; club_name: string; created_at: string}[]};
+/** A club's managers, for its managers. Pending ones haven't signed in yet. */
+export type ClubManagerList = {managers: (StudentCard & {is_you: boolean})[]; pending: {netid: string}[]; removed_self?: boolean};
 export type FriendList = {friends: (StudentCard & {since: string})[]; incoming: (StudentCard & {since: string})[]; outgoing: (StudentCard & {since: string})[]};
 /** Clubs friends follow, most recent first. */
 export type FriendsFollowing = {club: Club; friends: StudentCard[]; latest: string | null; following: boolean}[];
@@ -66,7 +68,7 @@ export type Conversation = {
 };
 export type ConversationThread = Conversation & {can_reply: boolean; reply_note: string; blocked_by_me: boolean; messages: {id: string; body: string; created_at: string; mine: boolean; as_club: boolean; author_id: string; author_name: string}[]};
 export type Notification = {
-  id: string; kind: 'comment' | 'reply' | 'announcement' | 'event_new' | 'event_changed' | 'event_cancelled' | 'event_back' | 'friend_request' | 'friend_accepted'; created_at: string; read: boolean;
+  id: string; kind: 'comment' | 'reply' | 'announcement' | 'event_new' | 'event_changed' | 'event_cancelled' | 'event_back' | 'friend_request' | 'friend_accepted' | 'manager_added'; created_at: string; read: boolean;
   actor_id: string | null; actor_name: string | null; club_id: string | null; club_name: string; post_id: string | null; event_id: string | null; title: string; excerpt: string;
 };
 export type Inbox = {conversations: Conversation[]; notifications: Notification[]; unread: Unread};
