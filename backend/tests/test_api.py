@@ -1,53 +1,76 @@
 import hashlib
 import json
+import re
 import sqlite3
 from datetime import date
 
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.app import COOKIE, create_app
+from backend.app import COOKIE, create_app, grant_club_owner
 from backend.search import parse_constraints, same_campus
 
 
 ORIGIN = {"Origin": "http://localhost:3000"}
+SCARLETMAIL = "scarletmail.rutgers.edu"
+# The date the fixture events are planned around, so "this weekend" means the same thing every run.
+TODAY = date(2026, 10, 22)
+
+
+def verify(credential):
+    """Stands in for Google: tests pass the sign-in claims as JSON."""
+    if credential.startswith("bad"):
+        raise ValueError("invalid signature")
+    return json.loads(credential)
 
 
 def club(club_id, name, campus="Busch", category="Technology", beginner=True, fee="Free"):
-    return {"id":club_id,"name":name,"short_name":name[:2],"category":category,"description":"Learn programming and build artificial intelligence projects with peers.","mission":"Support welcoming student learning.","interests":["programming","artificial intelligence"],"campus":campus,"location":"Demo student center","meeting_schedule":"Thursdays at 6 PM","beginner_friendly":beginner,"membership_fee":fee,"eligibility":"All students","contact_email":"hello@example.invalid","website":"https://example.invalid","faqs":[{"question":"Do I need prior experience?","answer":"No prior experience is needed. We welcome beginners."},{"question":"When are club meetings?","answer":"Club meetings are Thursdays at 6 PM in the demo student center."}],"source_url":f"/clubs/{club_id}","updated_at":"2026-10-22T12:00:00-04:00","verification":"demo","color":"#cc0033","featured":False}
+    return {"id":club_id,"name":name,"short_name":name[:2],"category":category,"description":"Learn programming and build artificial intelligence projects with peers.","mission":"Support welcoming student learning.","interests":["programming","artificial intelligence"],"campus":campus,"location":"Busch Student Center","meeting_schedule":"Thursdays at 6 PM","beginner_friendly":beginner,"membership_fee":fee,"eligibility":"All students","contact_email":"hello@example.invalid","website":"https://example.invalid","faqs":[{"question":"Do I need prior experience?","answer":"No prior experience is needed. We welcome beginners."},{"question":"When are club meetings?","answer":"Club meetings are Thursdays at 6 PM in the demo student center."}],"source_url":f"/clubs/{club_id}","updated_at":"2026-10-22T12:00:00-04:00","verification":"unclaimed","color":"#cc0033","featured":False}
 
 
 def event(event_id, club_id="ai", starts="2026-10-24T18:30:00-04:00", cost=0, beginner=True, campus="Busch"):
-    return {"id":event_id,"club_id":club_id,"club_name":"Demo AI Club","title":"Demo AI project workshop " + event_id,"description":"A friendly introduction to coding with other students.","starts_at":starts,"ends_at":starts.replace("18:30", "20:30"),"campus":campus,"location":"Demo lab","category":"Technology","cost":cost,"beginner_friendly":beginner,"registration_url":"","accessibility":"Step-free entry","source_url":f"/events/{event_id}","updated_at":"2026-10-22T12:00:00-04:00","status":"scheduled","is_demo":True}
+    return {"id":event_id,"club_id":club_id,"club_name":"AI Club","title":"AI project workshop " + event_id,"description":"A friendly introduction to coding with other students.","starts_at":starts,"ends_at":starts.replace("18:30", "20:30"),"campus":campus,"location":"SERC 118","category":"Technology","cost":cost,"beginner_friendly":beginner,"registration_url":"","accessibility":"Step-free entry","source_url":f"/events/{event_id}","updated_at":"2026-10-22T12:00:00-04:00","status":"scheduled","is_demo":True}
 
 
 @pytest.fixture
 def api(tmp_path):
-    seed = {"clubs":[club("ai","Demo AI Club"),club("robotics","Demo Robotics Club",beginner=False,fee="$20"),club("arts","Demo Arts Club",campus="Douglass",category="Arts")],"events":[event("weekend"),event("paid",cost=10),event("advanced",beginner=False),event("next",starts="2026-10-31T18:30:00-04:00")]}
+    seed = {"clubs":[club("ai","AI Club"),club("robotics","Robotics Club",beginner=False,fee="$20"),club("arts","Arts Club",campus="Douglass",category="Arts")],"events":[event("weekend"),event("paid",cost=10),event("advanced",beginner=False),event("next",starts="2026-10-31T18:30:00-04:00")]}
     path = tmp_path / "seed.json"
     path.write_text(json.dumps(seed))
     db = tmp_path / "test.db"
-    app = create_app(db_path=db,seed_path=path,demo_mode=True)
-    with TestClient(app,headers=ORIGIN) as client:
+    app = create_app(db_path=db,seed_path=path,live_sync=False,google_client_id="test-client",google_verifier=verify,today=TODAY)
+    # The session cookie is Secure, so talk to the app over HTTPS.
+    with TestClient(app,headers=ORIGIN,base_url="https://testserver") as client:
         yield client, db
 
 
-def login(client, officer=False):
-    response = client.post("/api/auth/login",json={"email":"officer@demo.local" if officer else "student@demo.local","password":"OfficerDemo2026!" if officer else "StudentDemo2026!"})
+def sign_in(client, netid, name="New Student"):
+    """Sign in with ScarletMail as `netid` (the same account each time)."""
+    claims = {"iss":"https://accounts.google.com","sub":"g-" + netid,"email":f"{netid}@{SCARLETMAIL}","hd":SCARLETMAIL,"email_verified":True,"name":name,"given_name":name.split()[0]}
+    response = client.post("/api/auth/google",json={"credential":json.dumps(claims)})
     assert response.status_code == 200, response.text
     return response.json()
 
 
-def register(client,email="new@example.edu",password="Long secret 2026!"):
-    response = client.post("/api/auth/register",json={"email":email,"password":password,"display_name":"New Student"})
-    assert response.status_code == 200,response.text
-    return response.json()
+def login(client, officer=False):
+    """A student, or the manager of the AI club."""
+    user = sign_in(client, "officer" if officer else "student", "Jordan Officer" if officer else "Alex Student")
+    if officer and "ai" not in user["managed_club_ids"]:
+        with client.app.state.store.connect() as conn:
+            grant_club_owner(conn, "ai", user["email"])
+        user = client.get("/api/auth/me").json()
+    return user
+
+
+def register(client,email="new@example.edu"):
+    """Another student, named by the part of `email` before the @."""
+    return sign_in(client, re.sub(r"[^a-z0-9]", "", email.split("@")[0].lower()))
 
 
 def test_authentication_cookie_login_logout_and_expiry(api):
     client,db = api
     assert client.get("/api/auth/me").status_code == 401
-    response = client.post("/api/auth/login",json={"email":"student@demo.local","password":"wrong"})
+    response = client.post("/api/auth/google",json={"credential":"bad-signature-not-a-real-token"})
     assert response.status_code == 401
     user = login(client)
     assert user["role"] == "student"
@@ -63,17 +86,6 @@ def test_authentication_cookie_login_logout_and_expiry(api):
     with client.app.state.store.connect() as conn:
         conn.execute("UPDATE sessions SET expires_at=0")
     assert client.get("/api/auth/me").status_code == 401
-
-
-def test_password_is_not_trimmed_and_registration_is_student(api):
-    client,_ = api
-    password = "  meaningful spaces 2026  "
-    user = register(client,password=password)
-    assert user["role"] == "student"
-    client.post("/api/auth/logout")
-    assert client.post("/api/auth/login",json={"email":user["email"],"password":password.strip()}).status_code == 401
-    assert client.post("/api/auth/login",json={"email":user["email"],"password":password}).status_code == 200
-    assert client.post("/api/auth/register",json={"email":"admin@example.edu","password":"Long password 2026!","display_name":"Admin","role":"admin"}).status_code == 422
 
 
 def test_auth_and_officer_denial(api):
@@ -109,23 +121,22 @@ def test_ownership_of_profile_saves_bookmarks_rsvp_and_account_delete(api):
     with client.app.state.store.connect() as conn:
         assert conn.execute("SELECT COUNT(*) FROM users WHERE id=?",(second["id"],)).fetchone()[0] == 0
         assert conn.execute("SELECT COUNT(*) FROM follows WHERE user_id=?",(first["id"],)).fetchone()[0] == 1
-    assert client.post("/api/auth/login",json={"email":"new@example.edu","password":"Long secret 2026!"}).status_code == 200
+    assert register(client)["id"] == first["id"]  # signing in again finds the same account
     assert client.delete("/api/auth/me").status_code == 200
     with client.app.state.store.connect() as conn:
         for table in ("sessions","follows","bookmarks","dismissals","saves","rsvps","reports"):
             assert conn.execute(f"SELECT COUNT(*) FROM {table} WHERE user_id=?",(first["id"],)).fetchone()[0] == 0
 
 
-def test_origin_csrf_and_remote_demo_host_denial(api):
+def test_origin_csrf(api):
     client,_ = api
     login(client)
     assert client.post("/api/clubs/ai/follow",headers={"Origin":"https://evil.example"}).status_code == 403
     assert client.post("/api/clubs/ai/follow",headers={"Origin":""}).status_code == 403
-    assert client.get("/api/health",headers={"Host":"public.example"}).status_code == 403
 
 
 def event_payload(club_id="ai"):
-    return {"club_id":club_id,"title":"Demo officer-created workshop","description":"Build a welcoming first project with student mentors.","starts_at":"2026-11-04T18:00:00-05:00","ends_at":"2026-11-04T20:00:00-05:00","campus":"Busch","location":"Demo meeting room","category":"Technology","cost":0,"beginner_friendly":True,"registration_url":"https://example.invalid/demo","accessibility":"Elevator available"}
+    return {"club_id":club_id,"title":"Officer-created workshop","description":"Build a welcoming first project with student mentors.","starts_at":"2026-11-04T18:00:00-05:00","ends_at":"2026-11-04T20:00:00-05:00","campus":"Busch","location":"CoRE 101","category":"Technology","cost":0,"beginner_friendly":True,"registration_url":"https://example.invalid/demo","accessibility":"Elevator available"}
 
 
 def test_officer_scope_create_duplicate_validation_cancellation(api):
@@ -184,11 +195,11 @@ def test_deterministic_campus_cost_beginner_date_time_filters(api):
     assert constraints["start"] == constraints["end"] == date(2026,10,25)
 
 
-def test_sql_injection_search_profile_and_login(api):
+def test_sql_injection_search_profile_and_lookup(api):
     client,_ = api
     injection = "' OR 1=1; DROP TABLE users; --"
-    assert client.post("/api/auth/login",json={"email":"x'or'1'='1@example.edu","password":injection}).status_code == 401
     login(client)
+    assert client.get("/api/users/" + injection).status_code == 404
     assert client.put("/api/profile",json={"goals":injection}).json()["goals"] == injection
     assert client.get("/api/clubs",params={"q":injection}).status_code == 200
     assert client.get("/api/auth/me").status_code == 200
@@ -217,28 +228,34 @@ def test_recommendations_dismissal_diversity_and_aggregate_privacy(api):
 
 def test_rate_limit_and_secure_cookie_flags(api):
     client,_ = api
-    response = client.post("/api/auth/login",json={"email":"student@demo.local","password":"StudentDemo2026!"})
-    assert "HttpOnly" in response.headers["set-cookie"]
-    assert "SameSite=lax" in response.headers["set-cookie"]
-    for _ in range(14):
-        response = client.post("/api/auth/login",json={"email":"student@demo.local","password":"bad"})
-    response = client.post("/api/auth/login",json={"email":"student@demo.local","password":"bad"})
+    claims = {"iss":"https://accounts.google.com","sub":"g-x","email":f"x@{SCARLETMAIL}","hd":SCARLETMAIL,"email_verified":True,"name":"X"}
+    response = client.post("/api/auth/google",json={"credential":json.dumps(claims)})
+    for flag in ("HttpOnly","Secure","SameSite=lax"):
+        assert flag in response.headers["set-cookie"]
+    for _ in range(14):  # fifteen sign-in attempts a minute are allowed
+        response = client.post("/api/auth/google",json={"credential":"bad-signature-not-a-real-token"})
+    response = client.post("/api/auth/google",json={"credential":"bad-signature-not-a-real-token"})
     assert response.status_code == 429
     assert response.headers["retry-after"] == "60"
 
 
-def test_demo_credentials_removed_when_demo_disabled(api,tmp_path):
+def test_leftover_demo_data_is_removed_on_start(api,tmp_path):
     client,db = api
-    login(client,officer=True)
-    seed = tmp_path / "empty.json"
-    seed.write_text('{"clubs":[],"events":[]}')
-    production_app = create_app(db_path=db,seed_path=seed,demo_mode=False)
-    with TestClient(production_app,headers=ORIGIN) as production:
-        # Outside demo mode passwords are switched off entirely (ScarletMail Google sign-in only).
-        assert production.post("/api/auth/login",json={"email":"officer@demo.local","password":"OfficerDemo2026!"}).status_code == 403
-        assert production.post("/api/auth/register",json={"email":"x@scarletmail.rutgers.edu","password":"Long secret 2026!","display_name":"X"}).status_code == 403
+    with client.app.state.store.connect() as conn:
+        demo_club = {**club("sample","Sample Club (Demo)"),"verification":"demo"}
+        conn.execute("INSERT INTO clubs VALUES (?,?)",("sample",json.dumps(demo_club)))
+        conn.execute("INSERT INTO events VALUES (?,?,?,?,?)",("sample-event","sample","x","2026-10-24T22:30:00+00:00",json.dumps(event("sample-event",club_id="sample"))))
+        conn.execute("INSERT INTO users(id,email,password_hash,display_name,role,created_at) VALUES ('demo-student','student@demo.local','x','Alex Demo','student','2026-10-22')")
+        flagged = {**event("weekend"),"is_demo":True}
+        conn.execute("UPDATE events SET payload=? WHERE id='weekend'",(json.dumps(flagged),))
+    seed = tmp_path / "seed.json"
+    with TestClient(create_app(db_path=db,seed_path=seed,live_sync=False,google_client_id="test-client",google_verifier=verify),headers=ORIGIN,base_url="https://testserver") as restarted:
+        assert "sample" not in {c["id"] for c in restarted.get("/api/clubs").json()}
+        assert "is_demo" not in restarted.get("/api/events/weekend").json()
     with sqlite3.connect(db) as conn:
-        assert conn.execute("SELECT COUNT(*) FROM users WHERE id IN ('demo-student','demo-officer')").fetchone()[0] == 0
+        assert conn.execute("SELECT COUNT(*) FROM events WHERE club_id='sample'").fetchone()[0] == 0
+        assert conn.execute("SELECT COUNT(*) FROM users WHERE email LIKE '%@demo.local'").fetchone()[0] == 0
+        assert conn.execute("SELECT COUNT(*) FROM clubs").fetchone()[0] == 3  # real clubs stay
 
 
 def test_profile_faq_facts_follow_officer_edits(api):
@@ -260,23 +277,7 @@ def test_profile_faq_facts_follow_officer_edits(api):
     assert "Beginner-friendly: No" in eligibility["answer"]
 
 
-def test_existing_student_fixture_email_collision_does_not_promote_or_crash(api,tmp_path):
-    from backend.app import Store
-
-    _,db = api
-    with sqlite3.connect(db) as conn:
-        conn.execute("PRAGMA foreign_keys=ON")
-        conn.execute("DELETE FROM users WHERE id='demo-officer'")
-        conn.execute("INSERT INTO users(id,email,password_hash,display_name,role,created_at) VALUES ('ordinary-student','officer@demo.local','hash','Student','student','2026-10-22')")
-    seed = tmp_path / "restart.json"
-    seed.write_text(json.dumps({"clubs":[club("ai","Demo AI Club")],"events":[]}))
-    Store(db).initialize(seed,True)
-    with sqlite3.connect(db) as conn:
-        assert conn.execute("SELECT role FROM users WHERE email='officer@demo.local'").fetchone()[0] == "student"
-        assert conn.execute("SELECT COUNT(*) FROM officers WHERE user_id='ordinary-student'").fetchone()[0] == 0
-
-
-def raw_live(event_id, title, start, category="Club", location="Livingston Student Center", host="Demo Host", free=True, end=None):
+def raw_live(event_id, title, start, category="Club", location="Livingston Student Center", host="Sample Host", free=True, end=None):
     return {"id":event_id,"title":title,"host":host,"startTime":start,"endTime":end,"location":location,"category":category,"isFree":free,"description":None,"imageUrl":None,"source":"getinvolved","url":f"https://rutgers.campuslabs.com/engage/event/{event_id}","scrapedAt":"2026-11-01T00:00:00-04:00"}
 
 
@@ -291,7 +292,7 @@ def test_live_feed_normalizes_filters_and_repairs_text():
     assert calls == [0, 3]
     assert [e["title"] for e in events] == ["Let\u2019s Talk With Art", "Home game"]
     assert [e["campus"] for e in events] == ["College Avenue", "Livingston"]
-    assert events[0]["id"] == "live-1" and events[0]["live"] and not events[0]["is_demo"] and events[0]["cost"] == 0
+    assert events[0]["id"] == "live-1" and events[0]["live"] and "is_demo" not in events[0] and events[0]["cost"] == 0
     assert events[0]["ends_at"] is None
 
 

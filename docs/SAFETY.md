@@ -10,7 +10,7 @@ This is a local project prototype with synthetic organizations, events, and acco
 | Fabricated facts or unsafe retrieved content | Extractive source-backed FAQ answers, abstention, source/updated labels, no executed uploaded instructions | Human-authored adversarial tests on authorized real content; relevance review |
 | Popularity/category bias | Explicit preferences, category diversity, no follower-count ranking, manual directory browse, dismiss controls | Real participant relevance labels and exposure audit across categories |
 | Exposing social activity | Saved items/preferences private; no public attendance lists, direct messaging, precise location or browsing-history dashboard | Consent and moderation design before adding community matching |
-| Stale/misleading events | Explicit demo labels, stored source/update timestamp, authorized edits/cancellation, reports | Real officer freshness confirmation, moderator operations and permitted data import |
+| Stale/misleading events | Stored source/update timestamp, authorized edits/cancellation, reports | Real officer freshness confirmation, moderator operations and permitted data import |
 | Inflated impact claims | Aggregate follows/bookmarks/intentions labeled separately from attendance; synthetic evaluation disclosure | Consented task study and independently measured outcomes |
 | Computational cost | Local cached document embeddings, no paid/API model calls, no generative model required | Record CPU/latency/index cost and compare quality against lighter baseline on larger data |
 

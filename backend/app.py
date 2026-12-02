@@ -1,4 +1,4 @@
-"""FastAPI API for the local BetterGetInvolved demonstration.
+"""FastAPI API for ClRUb, a Rutgers–New Brunswick club and event finder.
 
 All user-owned records are scoped from the authenticated session, never a client
 user id. SQLite is the local MVP store; this is not a production identity service.
@@ -40,11 +40,6 @@ from .search import HybridIndex, MODEL_NAME, answer_faq, parse_constraints, same
 ROOT = Path(__file__).resolve().parents[1]
 COOKIE = "bgi_session"
 SESSION_SECONDS = 7 * 24 * 60 * 60
-DEMO_ACCOUNTS = {
-    "student@demo.local": ("StudentDemo2026!", "Alex Demo", "student"),
-    "officer@demo.local": ("OfficerDemo2026!", "Jordan Demo", "officer"),
-}
-# Only Google accounts on these Workspace domains may sign in (ScarletMail by default).
 DEFAULT_EMAIL_DOMAINS = "scarletmail.rutgers.edu"
 GOOGLE_ISSUERS = ("accounts.google.com", "https://accounts.google.com")
 # Contact details stay private to signed-in students; anonymous visitors get these placeholders.
@@ -124,58 +119,8 @@ def now_iso():
     return datetime.now(timezone.utc).isoformat()
 
 
-def password_hash(password, salt=None):
-    salt = salt or secrets.token_hex(16)
-    digest = hashlib.scrypt(password.encode(), salt=bytes.fromhex(salt), n=32768, r=8, p=3, maxmem=64*1024*1024, dklen=32)
-    return f"scrypt$32768$8$3${salt}${digest.hex()}"
-
-
-def check_password(password, stored):
-    try:
-        _, n, r, p, salt, expected = stored.split("$")
-        digest = hashlib.scrypt(password.encode(), salt=bytes.fromhex(salt), n=int(n), r=int(r), p=int(p), maxmem=64*1024*1024, dklen=32)
-        return hmac.compare_digest(digest.hex(), expected)
-    except (ValueError, TypeError):
-        return False
-
-
-DUMMY_HASH = password_hash("timing-padding-not-a-user-password")
-
-
 class Input(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-
-
-class Credentials(Input):
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=False)
-    email: str = Field(min_length=3, max_length=254)
-    password: str = Field(min_length=1, max_length=128)
-
-    @field_validator("email")
-    @classmethod
-    def valid_email(cls, value):
-        value = value.strip().lower()
-        if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", value):
-            raise ValueError("Enter a valid email address")
-        return value
-
-
-class Registration(Credentials):
-    display_name: str = Field(min_length=1, max_length=80)
-
-    @field_validator("display_name")
-    @classmethod
-    def valid_name(cls, value):
-        if not value.strip():
-            raise ValueError("Display name cannot be blank")
-        return value.strip()
-
-    @field_validator("password")
-    @classmethod
-    def strong_password(cls, value):
-        if len(value) < 12:
-            raise ValueError("Password must have at least 12 characters")
-        return value
 
 
 class Profile(Input):
@@ -480,7 +425,7 @@ class Store:
                 conn.execute("ALTER TABLE follows ADD COLUMN created_at TEXT")
             messaging.migrate(conn, self.db.kind, self.columns)
 
-    def initialize(self, seed_path, demo_mode, email_domains=(DEFAULT_EMAIL_DOMAINS,)):
+    def initialize(self, seed_path, email_domains=(DEFAULT_EMAIL_DOMAINS,)):
         self.db.create_schema(SCHEMA)
         self.migrate()
         with self.connect() as conn:
@@ -488,42 +433,15 @@ class Store:
             # The real catalog is not in Git (it contains students' contact emails). Without it,
             # start with no imported clubs; a shared Supabase database already holds them.
             seed = json.loads(Path(seed_path).read_text(encoding="utf-8")) if Path(seed_path).exists() else []
-            # A bare list is the real club catalog (data/rutgers_clubs.json): clubs only and no
-            # sample events. Real clubs are never handed to the demo officer; in demo mode it
-            # gets one clearly labeled demo club (data/demo_club.json) to manage instead.
-            fixture = isinstance(seed, dict)
-            officer_clubs = []
-            if not fixture:
+            # A bare list is the real club catalog (data/rutgers_clubs.json). A dict with clubs and
+            # events is a test fixture.
+            if not isinstance(seed, dict):
                 seed = {"clubs": seed, "events": []}
-                demo_club = ROOT / "data" / "demo_club.json"
-                if demo_mode and demo_club.exists():  # data/ isn't deployed with the API on Vercel
-                    officer_clubs = [json.loads(demo_club.read_text(encoding="utf-8"))]
-                    seed["clubs"] = seed["clubs"] + officer_clubs
             for club in seed["clubs"]:
                 conn.execute("INSERT INTO clubs VALUES (?,?) ON CONFLICT DO NOTHING", (club["id"], json.dumps(club)))
             for event in seed["events"]:
                 conn.execute("INSERT INTO events VALUES (?,?,?,?,?) ON CONFLICT DO NOTHING", (event["id"], event["club_id"], event["title"].strip().casefold(), datetime.fromisoformat(event["starts_at"]).astimezone(timezone.utc).isoformat(), json.dumps(event)))
-            if demo_mode:
-                for email, (password, name, role) in DEMO_ACCOUNTS.items():
-                    user_id = "demo-" + role
-                    existing = conn.execute("SELECT id FROM users WHERE email=?",(email,)).fetchone()
-                    # Never promote a real account that happens to own a fixture
-                    # address when switching an existing database into demo mode.
-                    if existing and existing["id"] != user_id:
-                        continue
-                    conn.execute("INSERT INTO users(id,email,password_hash,display_name,role,interests,goals,campus,onboarded,created_at) VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING", (user_id,email,password_hash(password),name,role,json.dumps(["Technology", "Community Service"]),"Meet people and learn something new", "Busch", 1,now_iso()))
-                    if not existing:
-                        social.assign_netid(conn, user_id, email)
-                    if role == "officer" and (officer_clubs or (fixture and seed["clubs"])):
-                        assigned = officer_clubs or [seed["clubs"][0]]
-                        technology = next((c for c in seed["clubs"] if c["category"].lower() == "technology"), None)
-                        if fixture and technology:
-                            assigned.append(technology)
-                        for club in assigned:
-                            conn.execute("INSERT INTO officers VALUES (?,?) ON CONFLICT DO NOTHING", (user_id,club["id"]))
-            else:
-                # A previously used demo database must not preserve known logins.
-                conn.execute("DELETE FROM users WHERE id IN ('demo-student','demo-officer')")
+            remove_demo_data(conn)
         # After the clubs are loaded, so a new database's clubs are scanned too.
         self.scan_club_managers(email_domains)
 
@@ -621,6 +539,30 @@ class Store:
         return json.loads(row[0])
 
 
+def remove_demo_data(conn):
+    """Delete what the retired demo mode left in a database: its sample clubs (and their events),
+    its shared logins, and the demo flag on events posted while it was on."""
+    def marks(items):
+        return ",".join("?" * len(items))
+    clubs = [row[0] for row in conn.execute("SELECT id,payload FROM clubs").fetchall() if json.loads(row[1]).get("verification") == "demo"]
+    if clubs:
+        events = [row[0] for row in conn.execute(f"SELECT id FROM events WHERE club_id IN ({marks(clubs)})", clubs).fetchall()]
+        if events:
+            for table in ("saves", "rsvps", "notifications"):
+                conn.execute(f"DELETE FROM {table} WHERE event_id IN ({marks(events)})", events)
+        conn.execute(f"DELETE FROM reports WHERE target_id IN ({marks(clubs + events)})", clubs + events)
+        for table in ("officers", "follows", "bookmarks", "dismissals"):
+            conn.execute(f"DELETE FROM {table} WHERE club_id IN ({marks(clubs)})", clubs)
+        conn.execute(f"DELETE FROM events WHERE club_id IN ({marks(clubs)})", clubs)
+        conn.execute(f"DELETE FROM clubs WHERE id IN ({marks(clubs)})", clubs)
+    conn.execute("DELETE FROM users WHERE id IN ('demo-student','demo-officer') OR email LIKE '%@demo.local'")
+    for event_id, payload in conn.execute("SELECT id,payload FROM events").fetchall():
+        event = json.loads(payload)
+        if "is_demo" in event:
+            event.pop("is_demo")
+            conn.execute("UPDATE events SET payload=? WHERE id=?", (json.dumps(event), event_id))
+
+
 def claim_club_invites(conn, user_id, email):
     """Turn ownership granted to an email address into ownership by this account."""
     conn.execute("INSERT INTO officers(user_id,club_id) SELECT ?,club_id FROM club_owner_invites WHERE email=? ON CONFLICT DO NOTHING", (user_id, email.lower()))
@@ -672,11 +614,11 @@ def student_card(row, viewer, conn=None):
 LIVE_SYNC_SECONDS = 3 * 60 * 60
 
 
-def create_app(db_path=None, seed_path=None, demo_mode=None, live_sync=None, database_url=None, db_schema="public", google_client_id=None, google_verifier=None):
-    # On Vercel the defaults flip to production: no demo accounts, and no background sync
-    # thread (serverless functions freeze between requests; a cron request syncs instead).
+def create_app(db_path=None, seed_path=None, live_sync=None, database_url=None, db_schema="public", google_client_id=None, google_verifier=None, today=None):
+    """`today` fixes the date that searches like "this weekend" count from (tests only)."""
+    # On Vercel there's no background sync thread: serverless functions freeze between
+    # requests, so a cron request syncs instead.
     serverless = bool(os.getenv("VERCEL"))
-    demo_mode = os.getenv("DEMO_MODE", "0" if serverless else "1") == "1" if demo_mode is None else demo_mode
     live_sync = os.getenv("LIVE_EVENTS_SYNC", "0" if serverless else "1") == "1" if live_sync is None else live_sync
     if serverless and not db_path and not (database_url or os.getenv("DATABASE_URL")):
         # Vercel's file system is read-only, so the local SQLite fallback cannot work there.
@@ -691,8 +633,6 @@ def create_app(db_path=None, seed_path=None, demo_mode=None, live_sync=None, dat
     # that proxy, and trusts the visitor IP and site host the proxy reports.
     proxy_secret = os.getenv("PROXY_SECRET", "").strip()
     cron_secret = os.getenv("CRON_SECRET", "").strip()
-    demo_hosts = set(os.getenv("DEMO_ALLOWED_HOSTS", "localhost,127.0.0.1,::1,testserver").split(","))
-    reference = os.getenv("DEMO_REFERENCE_DATE", "2026-10-22") if demo_mode else None
     google_client_id = os.getenv("GOOGLE_CLIENT_ID", "").strip() if google_client_id is None else google_client_id
     verify_google = google_verifier or (google_token_verifier(google_client_id) if google_client_id else None)
     email_domains = [d.strip().lower() for d in os.getenv("ALLOWED_EMAIL_DOMAINS", DEFAULT_EMAIL_DOMAINS).split(",") if d.strip()]
@@ -727,7 +667,7 @@ def create_app(db_path=None, seed_path=None, demo_mode=None, live_sync=None, dat
             return
         with ready_lock:
             if not ready["done"]:
-                store.initialize(seed_path, demo_mode, email_domains)
+                store.initialize(seed_path, email_domains)
                 ready["done"] = True
 
     @asynccontextmanager
@@ -741,7 +681,6 @@ def create_app(db_path=None, seed_path=None, demo_mode=None, live_sync=None, dat
 
     app = FastAPI(title="BetterGetInvolved API", version="0.1.0", lifespan=lifespan)
     app.state.store, app.state.club_index = store, club_index
-    app.state.demo_mode = demo_mode
     app.state.sync_live_events = sync_live_events
 
     @app.exception_handler(RequestValidationError)
@@ -755,8 +694,6 @@ def create_app(db_path=None, seed_path=None, demo_mode=None, live_sync=None, dat
         via_proxy = bool(proxy_secret) and hmac.compare_digest(request.headers.get("x-bgi-proxy-secret", ""), proxy_secret)
         if proxy_secret and not via_proxy:
             return JSONResponse(status_code=403, content={"detail": "Use the site's /api routes"})
-        if demo_mode and request.url.hostname not in demo_hosts:
-            return JSONResponse(status_code=403, content={"detail": "Demo mode is restricted to local hosts"})
         if not ready["done"]:
             await asyncio.to_thread(ensure_ready)
         if request.method not in ("GET", "HEAD", "OPTIONS"):
@@ -772,7 +709,7 @@ def create_app(db_path=None, seed_path=None, demo_mode=None, live_sync=None, dat
             except ValueError:
                 return JSONResponse(status_code=400, content={"detail": "Invalid content length"})
         client_ip = (request.headers.get("x-bgi-client-ip", "").strip() if via_proxy else "") or (request.client.host if request.client else "unknown")
-        bucket = "auth" if path in ("/api/auth/login", "/api/auth/register", "/api/auth/google") else "faq" if path.endswith("/faq") else "message_write" if path.startswith("/api/conversations") and request.method == "POST" and not path.endswith("/read") else "forum_write" if path.startswith("/api/forums") and request.method in ("POST", "PUT", "PATCH", "DELETE") else "general"
+        bucket = "auth" if path == "/api/auth/google" else "faq" if path.endswith("/faq") else "message_write" if path.startswith("/api/conversations") and request.method == "POST" and not path.endswith("/read") else "forum_write" if path.startswith("/api/forums") and request.method in ("POST", "PUT", "PATCH", "DELETE") else "general"
         limit = {"auth": 15, "faq": 25, "forum_write": 30, "message_write": 30, "general": 300}[bucket]
         timestamp = time.monotonic()
         with rate_lock:
@@ -841,14 +778,14 @@ def create_app(db_path=None, seed_path=None, demo_mode=None, live_sync=None, dat
         with store.connect() as conn:
             conn.execute("DELETE FROM sessions WHERE expires_at<=?", (time.time(),))
             conn.execute("INSERT INTO sessions VALUES (?,?,?)", (hashlib.sha256(token.encode()).hexdigest(),user_id,time.time()+SESSION_SECONDS))
-        response.set_cookie(COOKIE, token, max_age=SESSION_SECONDS, httponly=True, secure=os.getenv("COOKIE_SECURE", "0" if demo_mode else "1") == "1", samesite="lax", path="/")
+        response.set_cookie(COOKIE, token, max_age=SESSION_SECONDS, httponly=True, secure=os.getenv("COOKIE_SECURE", "1") == "1", samesite="lax", path="/")
 
     def reference_day():
-        return date.fromisoformat(reference) if reference else datetime.now(ZoneInfo("America/New_York")).date()
+        return today or datetime.now(ZoneInfo("America/New_York")).date()
 
     @app.get("/api/health")
     def health():
-        return {"status": "ok", "data_mode": "synthetic_demo" if demo_mode else "local", "database": store.db.kind, "embedding_model": MODEL_NAME}
+        return {"status": "ok", "database": store.db.kind, "embedding_model": MODEL_NAME}
 
     def can_delete_forum(author_id, user):
         return bool(user and (user["id"] == author_id or user["role"] == "admin"))
@@ -1098,7 +1035,7 @@ def create_app(db_path=None, seed_path=None, demo_mode=None, live_sync=None, dat
     @app.get("/api/auth/config")
     def auth_config():
         # The OAuth client ID is public by design; it only names this site to Google.
-        return {"google_client_id": google_client_id or None, "allowed_domains": email_domains, "password_login": demo_mode}
+        return {"google_client_id": google_client_id or None, "allowed_domains": email_domains}
 
     @app.post("/api/auth/google")
     def google_login(body: GoogleCredential, request: Request, response: Response):
@@ -1138,46 +1075,6 @@ def create_app(db_path=None, seed_path=None, demo_mode=None, live_sync=None, dat
             with store.connect() as conn:
                 conn.execute("DELETE FROM sessions WHERE token_hash=?", (hashlib.sha256(old_token.encode()).hexdigest(),))
         start_session(response, row["id"])
-        return account(row)
-
-    def password_auth_enabled():
-        # Email + password accounts exist only in local demo mode (shared demo logins,
-        # tests). Public deployments sign in exclusively with ScarletMail through Google.
-        if not demo_mode:
-            raise HTTPException(403, "Sign in with your Rutgers ScarletMail Google account")
-
-    @app.post("/api/auth/register")
-    def register(body: Registration, response: Response):
-        password_auth_enabled()
-        if demo_mode and body.email in DEMO_ACCOUNTS:
-            raise HTTPException(409,"This email is reserved for a local demo account")
-        user_id = str(uuid.uuid4())
-        try:
-            with store.connect() as conn:
-                conn.execute("INSERT INTO users(id,email,password_hash,display_name,role,created_at) VALUES (?,?,?,?,?,?)", (user_id,body.email,password_hash(body.password),body.display_name,"student",now_iso()))
-                social.assign_netid(conn, user_id, body.email)
-                claim_club_invites(conn, user_id, body.email)
-                row = conn.execute("SELECT * FROM users WHERE id=?", (user_id,)).fetchone()
-        except store.IntegrityError:
-            raise HTTPException(409, "An account with this email already exists")
-        start_session(response,user_id)
-        return account(row)
-
-    @app.post("/api/auth/login")
-    def login(body: Credentials, request: Request, response: Response):
-        password_auth_enabled()
-        with store.connect() as conn:
-            row = conn.execute("SELECT * FROM users WHERE email=?", (body.email,)).fetchone()
-        valid = check_password(body.password,row["password_hash"] if row else DUMMY_HASH)
-        if not row or not valid:
-            raise HTTPException(401, "Email or password is incorrect")
-        old_token = request.cookies.get(COOKIE)
-        if old_token:
-            with store.connect() as conn:
-                conn.execute("DELETE FROM sessions WHERE token_hash=?", (hashlib.sha256(old_token.encode()).hexdigest(),))
-        with store.connect() as conn:
-            claim_club_invites(conn, row["id"], row["email"])
-        start_session(response,row["id"])
         return account(row)
 
     @app.post("/api/auth/logout")
@@ -1566,7 +1463,7 @@ def create_app(db_path=None, seed_path=None, demo_mode=None, live_sync=None, dat
         club = store.record("clubs",body.club_id)
         officer_scope(user,body.club_id)
         event_id = str(uuid.uuid4())
-        event = {**body.model_dump(mode="json"),"id":event_id,"club_name":club["name"],"source_url":f"/events/{event_id}","updated_at":now_iso(),"status":"scheduled","is_demo":bool(demo_mode)}
+        event = {**body.model_dump(mode="json"),"id":event_id,"club_name":club["name"],"source_url":f"/events/{event_id}","updated_at":now_iso(),"status":"scheduled"}
         return persist_event(event,creating=True,notice="event_new",actor_id=user["id"])
 
     @app.patch("/api/officer/events/{event_id}")
@@ -1600,14 +1497,13 @@ def create_app(db_path=None, seed_path=None, demo_mode=None, live_sync=None, dat
         # Keep generic factual FAQs consistent with edited structured fields.
         # The resulting passages are stored publicly and then retrieved verbatim.
         # Specialized equipment/safety/other FAQs are preserved.
-        suffix = " This is demonstration data; no real meeting or membership is advertised." if club["verification"] == "demo" else ""
         groups = []
         if {"meeting_schedule","location","campus"} & updates.keys():
-            groups.append((lambda question: bool(re.search(r"\b(meet|meeting|meetings|schedule)\b",question,re.I)), "When and where do you meet?", f"Meeting schedule: {club['meeting_schedule']}. Location: {club['location']}, {club['campus']}." + suffix))
+            groups.append((lambda question: bool(re.search(r"\b(meet|meeting|meetings|schedule)\b",question,re.I)), "When and where do you meet?", f"Meeting schedule: {club['meeting_schedule']}. Location: {club['location']}, {club['campus']}."))
         if "membership_fee" in updates:
-            groups.append((lambda question: bool(re.search(r"\b(cost|fee|fees|dues)\b",question,re.I) and re.search(r"\b(membership|member|join|dues)\b",question,re.I)), "How much does membership cost?", f"Membership fee: {club['membership_fee']}." + suffix))
+            groups.append((lambda question: bool(re.search(r"\b(cost|fee|fees|dues)\b",question,re.I) and re.search(r"\b(membership|member|join|dues)\b",question,re.I)), "How much does membership cost?", f"Membership fee: {club['membership_fee']}."))
         if {"eligibility","beginner_friendly"} & updates.keys():
-            groups.append((lambda question: bool(re.search(r"\b(eligibility|eligible|who|beginners|beginner|experience)\b",question,re.I)), "Who can join, and is the club beginner friendly?", f"Eligibility: {club['eligibility']}. Beginner-friendly: {'Yes' if club['beginner_friendly'] else 'No'}." + suffix))
+            groups.append((lambda question: bool(re.search(r"\b(eligibility|eligible|who|beginners|beginner|experience)\b",question,re.I)), "Who can join, and is the club beginner friendly?", f"Eligibility: {club['eligibility']}. Beginner-friendly: {'Yes' if club['beginner_friendly'] else 'No'}."))
         for matches,question,answer in groups:
             found = False
             for faq in club["faqs"]:
@@ -1684,7 +1580,7 @@ def create_app(db_path=None, seed_path=None, demo_mode=None, live_sync=None, dat
                 rsvps = conn.execute("SELECT COUNT(*) FROM rsvps r JOIN events e ON r.event_id=e.id WHERE e.club_id=?",(club_id,)).fetchone()[0]
                 events = conn.execute("SELECT COUNT(*) FROM events WHERE club_id=?",(club_id,)).fetchone()[0]
                 counts.append({"club_id":club_id,"name":club["name"],"follows":follows,"saved_events":saves,"rsvps":rsvps,"events":events})
-        return {"clubs":counts,"note":"Aggregate actions in this local database only. RSVPs are stated intent, not verified attendance. Demo activity is synthetic; no student identities are exposed."}
+        return {"clubs":counts,"note":"Totals only: who follows, saves, or RSVPs is never shown. RSVPs are stated intent, not verified attendance."}
 
     @app.get("/api/events/{event_id}/calendar")
     def calendar(event_id: str):
@@ -1693,7 +1589,7 @@ def create_app(db_path=None, seed_path=None, demo_mode=None, live_sync=None, dat
             return str(value).replace("\\","\\\\").replace("\r","").replace("\n","\\n").replace(";","\\;").replace(",","\\,")
         def stamp(value):
             return datetime.fromisoformat(value).astimezone(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-        lines = ["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//BetterGetInvolved//Demo Events//EN","CALSCALE:GREGORIAN","METHOD:PUBLISH","BEGIN:VEVENT",f"UID:{escape(event['id'])}@bettergetinvolved.local",f"DTSTAMP:{stamp(event['updated_at'])}",f"DTSTART:{stamp(event['starts_at'])}",*([f"DTEND:{stamp(event['ends_at'])}"] if event.get('ends_at') else []),f"SUMMARY:{escape(event['title'])}",f"DESCRIPTION:{escape(('DEMO EVENT — ' if event['is_demo'] else '') + (event['description'] or ('Hosted by ' + event['club_name'] + '. Details: ' + event['source_url'])))}",f"LOCATION:{escape(', '.join(part for part in (event['location'], event['campus']) if part))}",f"STATUS:{'CANCELLED' if event['status']=='cancelled' else 'CONFIRMED'}","END:VEVENT","END:VCALENDAR"]
+        lines = ["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//ClRUb//Events//EN","CALSCALE:GREGORIAN","METHOD:PUBLISH","BEGIN:VEVENT",f"UID:{escape(event['id'])}@bettergetinvolved.local",f"DTSTAMP:{stamp(event['updated_at'])}",f"DTSTART:{stamp(event['starts_at'])}",*([f"DTEND:{stamp(event['ends_at'])}"] if event.get('ends_at') else []),f"SUMMARY:{escape(event['title'])}",f"DESCRIPTION:{escape(event['description'] or ('Hosted by ' + event['club_name'] + '. Details: ' + event['source_url']))}",f"LOCATION:{escape(', '.join(part for part in (event['location'], event['campus']) if part))}",f"STATUS:{'CANCELLED' if event['status']=='cancelled' else 'CONFIRMED'}","END:VEVENT","END:VCALENDAR"]
         folded = []
         for line in lines:
             chunk = ""

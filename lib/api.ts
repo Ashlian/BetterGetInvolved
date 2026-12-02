@@ -3,7 +3,7 @@ export type Club = {
   interests: string[]; campus: string; location: string; meeting_schedule: string; beginner_friendly: boolean;
   membership_fee: string; eligibility: string; contact_email: string; website: string; instagram?: string;
   discord?: string; faqs: {question: string; answer: string}[]; source_url: string; updated_at: string;
-  verification: 'demo' | 'unclaimed' | 'verified'; color: string; featured: boolean;
+  verification: 'unclaimed' | 'verified'; color: string; featured: boolean;
   /** True when emails or Discord invites were withheld because the visitor isn't signed in. */
   contacts_hidden?: boolean;
   /** Uploaded by the club's owners; versioned so it can be cached until replaced. */
@@ -21,7 +21,7 @@ export type CampusEvent = {
   id: string; club_id: string; club_name: string; title: string; description: string; starts_at: string;
   ends_at: string | null; campus: string; location: string; category: string; cost: number | null;
   beginner_friendly: boolean; registration_url: string; accessibility: string; source_url: string;
-  updated_at: string; status: 'scheduled' | 'cancelled'; is_demo: boolean;
+  updated_at: string; status: 'scheduled' | 'cancelled';
   /** Real Rutgers listing from the Scarlet Sync feed; no description or end time is guaranteed. */
   live?: boolean; source?: string; image_url?: string | null;
 };
@@ -76,7 +76,7 @@ export type ProfileEvent = CampusEvent & {rsvp: 'going' | 'interested' | null; s
 export type ActivityItem = {kind: 'post' | 'comment'; id: string; post_id: string; title: string; club_id: string; club_name: string; created_at: string; comment_count?: number; excerpt?: string};
 /** The signed-in student's own profile page. Counts come straight from their records. */
 export type ProfileSummary = {stats: {clubs: number; events_going: number; saved: number; posts: number}; clubs: Club[]; later: Club[]; events: ProfileEvent[]; activity: ActivityItem[]};
-export type AuthConfig = {google_client_id: string | null; allowed_domains: string[]; password_login: boolean};
+export type AuthConfig = {google_client_id: string | null; allowed_domains: string[]};
 export type Saved = {club_ids: string[]; event_ids: string[]; dismissed_ids: string[]; maybe_later_ids?: string[]; rsvps?: Record<string, 'going' | 'interested'>; live_events?: CampusEvent[]};
 export type Answer = {answer: string; sources: {title: string; url: string; excerpt: string}[]; supported: boolean; method: string};
 export type Analytics = {clubs: {club_id: string; name: string; follows: number; saved_events: number; rsvps: number; events: number}[]; note: string};
@@ -127,11 +127,10 @@ export async function api<T>(path: string, options?: RequestInit): Promise<T> {
 }
 export const post = <T,>(path: string, body?: unknown) => api<T>(path, {method: 'POST', body: body === undefined ? undefined : JSON.stringify(body)});
 export const put = <T,>(path: string, body: unknown) => api<T>(path, {method: 'PUT', body: JSON.stringify(body)});
-export const cleanName = (name: string) => name.replace(/\s*\(Demo\)\s*$/i, '');
+export const cleanName = (name: string) => name.trim();
 export const dateFormat = (date: string | Date, options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('en-US', {timeZone: 'America/New_York', ...options}).format(new Date(date));
 export const dateKey = (date: string) => dateFormat(date, {year: 'numeric', month: '2-digit', day: '2-digit'});
 export const eventTime = (date: string) => dateFormat(date, {hour: 'numeric', minute: '2-digit'});
-export const REFERENCE_DATE = '2026-10-22T12:00:00-04:00';
 /** Overlap checks treat an event with no listed end as a one-hour block. */
 export const eventEnd = (event: CampusEvent) => event.ends_at ? Date.parse(event.ends_at) : Date.parse(event.starts_at) + 60 * 60 * 1000;
 export const overlaps = (a: CampusEvent, b: CampusEvent) => a.status !== 'cancelled' && b.status !== 'cancelled' && Date.parse(a.starts_at) < eventEnd(b) && Date.parse(b.starts_at) < eventEnd(a);

@@ -7,16 +7,16 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.app import FORUM_COMMENT_LIMIT, create_app
-from test_api import ORIGIN, club, login, register
+from test_api import ORIGIN, TODAY, club, login, register, verify
 
 
 @pytest.fixture
 def api(tmp_path):
     seed = tmp_path / "forum-seed.json"
-    seed.write_text(json.dumps({"clubs":[club("ai","Demo AI Club"),club("arts","Demo Arts Club",category="Arts")],"events":[]}))
+    seed.write_text(json.dumps({"clubs":[club("ai","AI Club"),club("arts","Arts Club",category="Arts")],"events":[]}))
     db = tmp_path / "forums.db"
-    app = create_app(db_path=db,seed_path=seed,demo_mode=True,live_sync=False)
-    with TestClient(app,headers=ORIGIN) as client:
+    app = create_app(db_path=db,seed_path=seed,live_sync=False,google_client_id="test-client",google_verifier=verify,today=TODAY)
+    with TestClient(app,headers=ORIGIN,base_url="https://testserver") as client:
         yield client,db
 
 
@@ -59,7 +59,7 @@ def test_forum_create_public_read_current_names_and_private_fields(api):
     assert thread.json()["comments"][0]["can_delete"] is False
     assert thread.json()["comment_count"] == 1
     serialized = json.dumps(thread.json())
-    for private_field in ("author_id","email","password","session","@demo.local"):
+    for private_field in ("author_id","email","password","session","@scarletmail"):
         assert private_field not in serialized
 
 
@@ -72,10 +72,10 @@ def test_forum_requires_sessions_and_origin_and_rejects_author_spoofing(api):
     assert client.delete("/api/forums/missing/comments/missing").status_code == 401
     login(client)
     assert client.post("/api/forums",json=payload,headers={"Origin":"https://evil.example"}).status_code == 403
-    for key,value in (("author_id","demo-officer"),("author_name","Pretend Officer"),("created_at","2020-01-01"),("can_delete",True)):
+    for key,value in (("author_id","someone-else"),("author_name","Pretend Officer"),("created_at","2020-01-01"),("can_delete",True)):
         assert client.post("/api/forums",json={**payload,key:value}).status_code == 422
     created = post(client)
-    assert client.post(f"/api/forums/{created['id']}/comments",json={"body":"Reply","author_id":"demo-officer"}).status_code == 422
+    assert client.post(f"/api/forums/{created['id']}/comments",json={"body":"Reply","author_id":"someone-else"}).status_code == 422
     assert client.post(f"/api/forums/{created['id']}/comments",json={"body":"Reply","post_id":"other"}).status_code == 422
 
 
@@ -102,7 +102,7 @@ def test_forum_literal_search_club_filter_and_sort_validation(api):
     assert ids(client.get("/api/forums",params={"q":"_"})) == {underscore["id"]}
     assert ids(client.get("/api/forums",params={"q":"' OR 1=1; --"})) == {quote["id"]}
     assert ids(client.get("/api/forums",params={"q":"!"})) == {quote["id"]}
-    assert ids(client.get("/api/forums",params={"q":"DEMO ARTS CLUB"})) == {underscore["id"]}
+    assert ids(client.get("/api/forums",params={"q":"ARTS CLUB"})) == {underscore["id"]}
     assert ids(client.get("/api/forums",params={"club_id":"ai"})) == {percent["id"],quote["id"]}
     assert client.get("/api/forums",params={"q":"first","club_id":"arts"}).json() == []
     assert client.get("/api/forums",params={"sort":"invalid"}).status_code == 422
@@ -137,11 +137,11 @@ def test_forum_newest_active_and_oldest_comment_order(api,monkeypatch):
 
 def test_forum_search_before_limit_and_stable_tie_order(api):
     client,_ = api
-    login(client)
+    student = login(client)
     with client.app.state.store.connect() as conn:
         for index in range(105):
             when = (datetime(2026,11,12,tzinfo=timezone.utc)+timedelta(minutes=index)).isoformat()
-            conn.execute("INSERT INTO forum_posts VALUES (?,?,?,?,?,?,?)",(f"bulk-{index:03}","arts" if index == 0 else "ai","demo-student","Old unique needle" if index == 0 else "Discussion", "Body",when,when))
+            conn.execute("INSERT INTO forum_posts VALUES (?,?,?,?,?,?,?)",(f"bulk-{index:03}","arts" if index == 0 else "ai",student["id"],"Old unique needle" if index == 0 else "Discussion", "Body",when,when))
     listing = client.get("/api/forums").json()
     assert len(listing) == 100
     assert listing[0]["id"] == "bulk-104"
@@ -169,7 +169,7 @@ def test_forum_ownership_officer_equal_privileges_and_admin_deletion(api):
     assert client.delete(f"/api/forums/{own_post['id']}/comments/{officer_reply['id']}").status_code == 403
     assert client.delete(f"/api/forums/{officer_post['id']}/comments/{own_reply['id']}").status_code == 404
     with client.app.state.store.connect() as conn:
-        conn.execute("UPDATE users SET role='admin' WHERE id='demo-student'")
+        conn.execute("UPDATE users SET role='admin' WHERE email LIKE 'student@%'")
     assert client.get(f"/api/forums/{officer_post['id']}").json()["can_delete"] is True
     assert client.delete(f"/api/forums/{own_post['id']}/comments/{officer_reply['id']}").json() == {"ok":True}
     assert client.delete(f"/api/forums/{officer_post['id']}").json() == {"ok":True}
@@ -203,7 +203,7 @@ def test_forum_account_deletion_cascades_posts_and_comments(api):
     login(client,officer=True)
     remaining_post = post(client)
     comment(client,owned_post["id"],"Another author's reply on a deleted thread")
-    assert client.post("/api/auth/login",json={"email":owner["email"],"password":"Long secret 2026!"}).status_code == 200
+    register(client,email="forum-author@example.edu")
     comment(client,remaining_post["id"],"My comment on another person's thread")
     assert client.delete("/api/auth/me").json() == {"ok":True}
     assert client.get(f"/api/forums/{owned_post['id']}").status_code == 404
@@ -217,11 +217,11 @@ def test_forum_account_deletion_cascades_posts_and_comments(api):
 
 def test_forum_thread_limit_is_explicit_and_preserves_all_comments(api):
     client,_ = api
-    login(client)
+    student = login(client)
     created = post(client)
     with client.app.state.store.connect() as conn:
         for index in range(FORUM_COMMENT_LIMIT):
-            conn.execute("INSERT INTO forum_comments VALUES (?,?,?,?,?)",(f"comment-{index:04}",created["id"],"demo-student","Reply",created["created_at"]))
+            conn.execute("INSERT INTO forum_comments VALUES (?,?,?,?,?)",(f"comment-{index:04}",created["id"],student["id"],"Reply",created["created_at"]))
     response = client.get(f"/api/forums/{created['id']}")
     assert response.status_code == 200
     assert len(response.json()["comments"]) == FORUM_COMMENT_LIMIT
@@ -241,8 +241,8 @@ def test_forum_club_deletion_cascades_and_restart_keeps_records(api,tmp_path):
         conn.execute("DELETE FROM clubs WHERE id='arts'")
         assert conn.execute("SELECT COUNT(*) FROM forum_posts WHERE id=?",(removed["id"],)).fetchone()[0] == 0
         assert conn.execute("SELECT COUNT(*) FROM forum_comments WHERE post_id=?",(removed["id"],)).fetchone()[0] == 0
-    restarted = create_app(db_path=db,seed_path=tmp_path / "forum-seed.json",demo_mode=True,live_sync=False)
-    with TestClient(restarted,headers=ORIGIN) as after:
+    restarted = create_app(db_path=db,seed_path=tmp_path / "forum-seed.json",live_sync=False,google_client_id="test-client",google_verifier=verify)
+    with TestClient(restarted,headers=ORIGIN,base_url="https://testserver") as after:
         assert after.get(f"/api/forums/{kept['id']}").json()["title"] == kept["title"]
 
 

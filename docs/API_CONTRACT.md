@@ -44,11 +44,11 @@ All endpoints start `/api`. A Next.js route handler forwards to FastAPI on 127.0
 - PUT /officer/clubs/{id} editable club profile fields -> Club
 - GET /officer/analytics -> {clubs: [{club_id,name,follows,saved_events,rsvps,events}], note:string}
 
-Club = {id, name, short_name, category, description, mission, interests:string[], campus, location, meeting_schedule, beginner_friendly:boolean, membership_fee:string, eligibility, contact_email, website, instagram?, discord?, faqs:[{question,answer}], source_url, updated_at, verification:'demo'|'unclaimed'|'verified', color, featured:boolean}
+Club = {id, name, short_name, category, description, mission, interests:string[], campus, location, meeting_schedule, beginner_friendly:boolean, membership_fee:string, eligibility, contact_email, website, instagram?, discord?, faqs:[{question,answer}], source_url, updated_at, verification:'unclaimed'|'verified', color, featured:boolean}
 
 RecommendedClub extends Club with {score:number, explanation:string}
 
-Event = {id,club_id,club_name,title,description,starts_at:string ISO8601 with timezone,ends_at:string,campus,location,category,cost:number,beginner_friendly:boolean,registration_url:string,accessibility:string,source_url,updated_at,status:'scheduled'|'cancelled',is_demo:boolean}
+Event = {id,club_id,club_name,title,description,starts_at:string ISO8601 with timezone,ends_at:string,campus,location,category,cost:number,beginner_friendly:boolean,registration_url:string,accessibility:string,source_url,updated_at,status:'scheduled'|'cancelled'}
 
 User = {id,email,display_name,role:'student'|'officer'|'admin',interests:string[],goals:string,campus:string,onboarded:boolean}
 
@@ -69,7 +69,7 @@ ForumThread extends ForumPost with {comments:ForumComment[]}. Titles contain 3â€
 
 Threads reject additional comments at 1000 with a descriptive 409 response; clients keep the draft and offer a new discussion. Forum writes are limited to 30 per minute by the existing request limiter. Creating a post requires an existing club. Reporting and deletion validate the target before acting; deleting a comment also verifies its parent post.
 
-Seed data is shared as data/seed.json {clubs:Club[],events:Event[]}. 24+ explicitly labeled fictitious demo clubs/events. No false Rutgers verification or real attendance figures. Dates anchored to Oct 22 2026; UI should display exact dates and not claim currently happening. Backend supports DEMO_REFERENCE_DATE for reproducible eval.
+Clubs come from data/rutgers_clubs.json (not in Git) or the shared database; events from the Rutgers feed and from club managers. No false Rutgers verification or real attendance figures.
 
-Initial MVP runs locally with SQLite and local semantic embeddings (TF-IDF + latent semantic analysis); document limitations. No external API key needed; real student research and production data integrations are outstanding. Officer demo access is created only when DEMO_MODE=1; backend agent documents exact fixture credentials. Student registration never grants officer privileges. Do not deploy publicly with demo credentials.
+Initial MVP runs locally with SQLite and local semantic embeddings (TF-IDF + latent semantic analysis); document limitations. No external API key needed; real student research and production data integrations are outstanding. Club managers come from club information, other managers, or scripts/manage_clubs.py. Student registration never grants officer privileges. Do not deploy publicly with demo credentials.
 - GET /cron/live-events (header Authorization: Bearer CRON_SECRET) -> {synced_at, count, error}; 404 without the secret. Called daily by Vercel Cron.

@@ -18,7 +18,7 @@ def api(tmp_path):
     path = tmp_path / "seed.json"
     path.write_text(json.dumps({"clubs": [club("chess", "Chess Club"), club("bio", "Biology Society", category="Science")], "events": [event("meetup", club_id="chess")]}))
     db = tmp_path / "messages.db"
-    app = create_app(db_path=db, seed_path=path, demo_mode=False, google_client_id="test-client", google_verifier=fake_verifier)
+    app = create_app(db_path=db, seed_path=path, google_client_id="test-client", google_verifier=fake_verifier)
     with TestClient(app, headers=ORIGIN, base_url="https://testserver") as client:
         yield client, db
 

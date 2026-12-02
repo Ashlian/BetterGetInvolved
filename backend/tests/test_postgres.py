@@ -13,13 +13,13 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.app import create_app
-from test_api import ORIGIN, club, event
+from test_api import ORIGIN, TODAY, club, event, verify
 from test_api import (  # noqa: F401  Re-collected here with the Postgres fixture.
-    test_authentication_cookie_login_logout_and_expiry, test_password_is_not_trimmed_and_registration_is_student,
+    test_authentication_cookie_login_logout_and_expiry,
     test_auth_and_officer_denial, test_ownership_of_profile_saves_bookmarks_rsvp_and_account_delete,
-    test_origin_csrf_and_remote_demo_host_denial, test_officer_scope_create_duplicate_validation_cancellation,
+    test_origin_csrf, test_officer_scope_create_duplicate_validation_cancellation,
     test_faq_exact_source_missing_and_injection_abstention, test_deterministic_campus_cost_beginner_date_time_filters,
-    test_sql_injection_search_profile_and_login, test_recommendations_dismissal_diversity_and_aggregate_privacy,
+    test_sql_injection_search_profile_and_lookup, test_recommendations_dismissal_diversity_and_aggregate_privacy,
     test_profile_faq_facts_follow_officer_edits, test_live_events_search_save_calendar_and_rsvp,
 )
 from test_forums import (  # noqa: F401  Same public API and privacy guarantees on Postgres.
@@ -44,13 +44,13 @@ pytestmark = pytest.mark.skipif(not URL, reason="TEST_DATABASE_URL is not set")
 def api(tmp_path):
     import psycopg
 
-    seed = {"clubs":[club("ai","Demo AI Club"),club("robotics","Demo Robotics Club",beginner=False,fee="$20"),club("arts","Demo Arts Club",campus="Douglass",category="Arts")],"events":[event("weekend"),event("paid",cost=10),event("advanced",beginner=False),event("next",starts="2026-10-31T18:30:00-04:00")]}
+    seed = {"clubs":[club("ai","AI Club"),club("robotics","Robotics Club",beginner=False,fee="$20"),club("arts","Arts Club",campus="Douglass",category="Arts")],"events":[event("weekend"),event("paid",cost=10),event("advanced",beginner=False),event("next",starts="2026-10-31T18:30:00-04:00")]}
     path = tmp_path / "seed.json"
     path.write_text(json.dumps(seed))
     schema = "bgi_test_" + uuid.uuid4().hex[:12]
-    app = create_app(seed_path=path, demo_mode=True, live_sync=False, database_url=URL, db_schema=schema)
+    app = create_app(seed_path=path, live_sync=False, database_url=URL, db_schema=schema, google_client_id="test-client", google_verifier=verify, today=TODAY)
     try:
-        with TestClient(app, headers=ORIGIN) as client:
+        with TestClient(app, headers=ORIGIN, base_url="https://testserver") as client:
             yield client, None
     finally:
         with psycopg.connect(URL, autocommit=True) as conn:

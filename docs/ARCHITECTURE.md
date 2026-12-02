@@ -7,7 +7,7 @@ flowchart LR
   C --> D[(SQLite)]
   C --> E[Cached TF-IDF + LSA index]
   C --> F[Extractive FAQ retrieval]
-  G[Clearly labeled demo fixtures] --> D
+  G[Rutgers club catalog] --> D
 ```
 
 Next.js, React and TypeScript implement one connected browser application. Requests go through a same-origin route-handler proxy that reads `API_URL` at request time, preserves session cookies, and reports backend failures. FastAPI owns authentication, validation, per-organization authorization, persistence, retrieval and calendar exports. SQLite makes the first build reproducible without a cloud account. Authentication uses salted scrypt password hashes and database-backed opaque sessions, transmitted in an HTTP-only cookie. Sessions can be invalidated at logout and account deletion.

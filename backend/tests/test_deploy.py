@@ -22,12 +22,12 @@ SECRET = "proxy-secret-for-tests"
 @pytest.fixture
 def make(tmp_path, monkeypatch):
     seed = tmp_path / "seed.json"
-    seed.write_text(json.dumps({"clubs": [club("ai", "Demo AI Club")], "events": []}))
+    seed.write_text(json.dumps({"clubs": [club("ai", "AI Club")], "events": []}))
 
     def build(**env):
         for key, value in env.items():
             monkeypatch.setenv(key, value)
-        return TestClient(create_app(db_path=tmp_path / "deploy.db", seed_path=seed, demo_mode=False, live_sync=False, google_client_id="x"), base_url="https://testserver")
+        return TestClient(create_app(db_path=tmp_path / "deploy.db", seed_path=seed, live_sync=False, google_client_id="x"), base_url="https://testserver")
     return build
 
 
@@ -74,12 +74,10 @@ def test_cron_sync_requires_the_secret(make, monkeypatch):
 
 def test_vercel_defaults_to_production_and_requires_a_database(tmp_path, monkeypatch):
     monkeypatch.setenv("VERCEL", "1")
-    monkeypatch.delenv("DEMO_MODE", raising=False)
     monkeypatch.delenv("DATABASE_URL", raising=False)
     with pytest.raises(RuntimeError, match="DATABASE_URL"):
         create_app()
     app = create_app(db_path=tmp_path / "v.db", seed_path=tmp_path / "none.json")
-    assert app.state.demo_mode is False
 
 
 def test_deploy_dependencies_match_local_requirements():
@@ -95,7 +93,7 @@ def test_entry_point_works_from_a_renamed_folder(tmp_path):
     task = tmp_path / "task"
     shutil.copytree(BACKEND, task, ignore=shutil.ignore_patterns("tests", "__pycache__", "*.db"))
     code = "import sys; sys.path.insert(0, '.'); import vercel_app; print(type(vercel_app.app).__name__, sys.modules['backend'].__file__)"
-    env = {"DEMO_MODE": "0", "LIVE_EVENTS_SYNC": "0", "DATABASE_URL": "", "DATABASE_PATH": str(tmp_path / "x.db"), "SYSTEMROOT": __import__("os").environ.get("SYSTEMROOT", "")}
+    env = {"LIVE_EVENTS_SYNC": "0", "DATABASE_URL": "", "DATABASE_PATH": str(tmp_path / "x.db"), "SYSTEMROOT": __import__("os").environ.get("SYSTEMROOT", "")}
     result = subprocess.run([sys.executable, "-I", "-c", code], cwd=task, env=env, capture_output=True, text=True, timeout=120)
     assert result.returncode == 0, result.stderr
     assert result.stdout.startswith("FastAPI") and str(task) in result.stdout

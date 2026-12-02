@@ -8,7 +8,7 @@ export function EventRow({event, saved, onOpen, onSave}: {event: CampusEvent; sa
     <button className="event-main plain-button" onClick={onOpen}>
       <span className="event-date"><small>{dateFormat(event.starts_at, {month: 'short'})}</small><strong>{dateFormat(event.starts_at, {day: 'numeric'})}</strong></span>
       <span className="event-info"><span className="event-club">{cleanName(event.club_name)}</span><strong className="event-title">{event.title}</strong>
-        <span className="event-meta"><span className="tabular">{eventTime(event.starts_at)}</span>{event.campus ? <CampusMark campus={event.campus}/> : <span className="event-place">{event.location}</span>}{event.cost === 0 && <span>Free</span>}{event.is_demo && <span className="demo-tag">Demo</span>}{event.status === 'cancelled' && <span className="cancelled-tag">Cancelled</span>}</span></span>
+        <span className="event-meta"><span className="tabular">{eventTime(event.starts_at)}</span>{event.campus ? <CampusMark campus={event.campus}/> : <span className="event-place">{event.location}</span>}{event.cost === 0 && <span>Free</span>}{event.status === 'cancelled' && <span className="cancelled-tag">Cancelled</span>}</span></span>
       <ChevronRight className="event-chevron" size={18} aria-hidden="true"/>
     </button>
     <button className={`icon-button ${saved ? 'is-saved' : ''}`} aria-label={`${saved ? 'Unsave' : 'Save'} ${event.title}`} aria-pressed={saved} onClick={onSave}><Bookmark size={19} fill={saved ? 'currentColor' : 'none'}/></button>

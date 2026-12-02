@@ -1,7 +1,7 @@
 'use client';
 import {useEffect, useRef, useState, type FormEvent} from 'react';
 import {Ban, Bookmark, CalendarDays, Camera, Check, ChevronRight, CircleHelp, Globe2, LoaderCircle, Lock, LogOut, MessageSquare, Pencil, ShieldCheck, Trash2, Users, X} from 'lucide-react';
-import {api, post, put, cleanName, relativeTime, CAMPUSES, INTERESTS, MAJORS, REFERENCE_DATE, type ActivityItem, type CampusEvent, type Club, type ClubRef, type ConversationThread, type ProfileEvent, type ProfileSummary, type StudentDetail, type User} from '@/lib/api';
+import {api, post, put, cleanName, relativeTime, CAMPUSES, INTERESTS, MAJORS, type ActivityItem, type CampusEvent, type Club, type ClubRef, type ConversationThread, type ProfileEvent, type ProfileSummary, type StudentDetail, type User} from '@/lib/api';
 import {ErrorMessage, SubmitButton} from './account';
 import UserAvatar from './avatar';
 import Dialog from './dialog';
@@ -21,9 +21,9 @@ export function profileLine(person: Pick<User, 'major' | 'grad_year' | 'campus'>
   return [person.major, person.grad_year && `Class of ${person.grad_year}`, person.campus].filter(Boolean).join(' · ');
 }
 
-/** Demo events are dated around the demo reference day; everything else around today. */
+/** An event that has ended. */
 function isPast(event: CampusEvent) {
-  const now = event.is_demo ? Date.parse(REFERENCE_DATE) : Date.now();
+  const now = Date.now();
   return Date.parse(event.ends_at || event.starts_at) < now;
 }
 

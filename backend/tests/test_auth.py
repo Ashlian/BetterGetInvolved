@@ -37,8 +37,8 @@ def api(tmp_path):
     path = tmp_path / "seed.json"
     path.write_text(json.dumps({"clubs": [private_club(), club("bio", "Biology Society", category="Science")], "events": []}))
     db = tmp_path / "auth.db"
-    app = create_app(db_path=db, seed_path=path, demo_mode=False, google_client_id="test-client", google_verifier=fake_verifier)
-    # Outside demo mode the session cookie is Secure, so talk to the app over HTTPS.
+    app = create_app(db_path=db, seed_path=path, google_client_id="test-client", google_verifier=fake_verifier)
+    # The session cookie is Secure, so talk to the app over HTTPS.
     with TestClient(app, headers=ORIGIN, base_url="https://testserver") as client:
         yield client, db
 
@@ -49,7 +49,7 @@ def google(client, **kwargs):
 
 def test_config_exposes_client_and_domain_only(api):
     client, _ = api
-    assert client.get("/api/auth/config").json() == {"google_client_id": "test-client", "allowed_domains": [DOMAIN], "password_login": False}
+    assert client.get("/api/auth/config").json() == {"google_client_id": "test-client", "allowed_domains": [DOMAIN]}
 
 
 def test_first_google_sign_in_creates_a_student_who_must_onboard(api):
@@ -97,7 +97,7 @@ def test_a_second_google_account_cannot_take_over_an_email(api):
 def test_google_sign_in_unavailable_without_client_id(tmp_path):
     path = tmp_path / "seed.json"
     path.write_text('{"clubs":[],"events":[]}')
-    app = create_app(db_path=tmp_path / "x.db", seed_path=path, demo_mode=False, google_client_id="")
+    app = create_app(db_path=tmp_path / "x.db", seed_path=path, google_client_id="")
     with TestClient(app, headers=ORIGIN) as client:
         assert client.get("/api/auth/config").json()["google_client_id"] is None
         assert client.post("/api/auth/google", json={"credential": json.dumps(claims())}).status_code == 503
@@ -154,7 +154,7 @@ def test_existing_database_gains_new_user_columns(tmp_path):
         conn.execute("INSERT INTO users(id,email,password_hash,display_name,role,created_at) VALUES ('old','old@example.edu','x','Old','student','2026-01-01')")
     path = tmp_path / "seed.json"
     path.write_text('{"clubs":[],"events":[]}')
-    with TestClient(create_app(db_path=db, seed_path=path, demo_mode=False, google_client_id=""), headers=ORIGIN):
+    with TestClient(create_app(db_path=db, seed_path=path, google_client_id=""), headers=ORIGIN):
         pass
     with sqlite3.connect(db) as conn:
         columns = {row[1] for row in conn.execute("PRAGMA table_info(users)")}

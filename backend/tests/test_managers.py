@@ -22,7 +22,7 @@ def seed(tmp_path):
 @pytest.fixture
 def api(tmp_path):
     db = tmp_path / "managers.db"
-    app = create_app(db_path=db, seed_path=seed(tmp_path), demo_mode=False, google_client_id="test-client", google_verifier=fake_verifier)
+    app = create_app(db_path=db, seed_path=seed(tmp_path), google_client_id="test-client", google_verifier=fake_verifier)
     with TestClient(app, headers=ORIGIN, base_url="https://testserver") as client:
         yield client, tmp_path, db
 
@@ -81,7 +81,7 @@ def test_a_removed_manager_is_not_added_back_on_restart(api):
     sign_in(client, 1)
     client.post("/api/officer/clubs/chess/managers", json={"netid": "s2"})
     client.delete("/api/officer/clubs/chess/managers/s1")
-    app = create_app(db_path=db, seed_path=seed(tmp_path), demo_mode=False, google_client_id="test-client", google_verifier=fake_verifier)
+    app = create_app(db_path=db, seed_path=seed(tmp_path), google_client_id="test-client", google_verifier=fake_verifier)
     with TestClient(app, headers=ORIGIN, base_url="https://testserver") as again:
         sign_in(again, 2)
         assert managers(again, "chess") == (["s2"], [])

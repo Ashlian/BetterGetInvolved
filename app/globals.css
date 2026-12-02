@@ -76,12 +76,6 @@ kbd{font-family:var(--font);font-size:var(--t-caption);font-weight:600;color:var
 .toolbar.scrolled .toolbar-title{opacity:1;transform:none}
 .toolbar-actions{margin-left:auto;display:flex;align-items:center;gap:8px}
 .toolbar-avatar{width:44px;height:44px;justify-content:center;border-radius:50%}
-.demo-pill{display:inline-flex;align-items:center;gap:7px;min-height:32px;padding:0 12px;border-radius:999px;background:var(--warning-soft);color:var(--warning);font-size:var(--t-footnote);font-weight:600;white-space:nowrap}
-.demo-pill>span{width:7px;height:7px;border-radius:50%;background:currentColor}
-/* 32px pill inside a 44px hit region. */
-button.demo-pill{position:relative;isolation:isolate;min-height:44px;background:none}
-button.demo-pill::after{content:"";position:absolute;inset:6px 0;border-radius:999px;background:var(--warning-soft);z-index:-1;transition:filter .15s}
-button.demo-pill:hover::after{filter:brightness(.95) saturate(1.3)}
 
 .main-content{width:100%;max-width:1180px;margin:0 auto;padding:4px var(--gutter) 48px}
 .page-header{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;margin-bottom:28px}
@@ -190,7 +184,6 @@ section+section{margin-top:36px}
 .route-source svg{color:var(--accent)}
 .source-line{border-top:0;padding:0;margin:-4px 0 14px}
 .event-place{max-width:22ch;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.demo-tag{font-size:var(--t-caption);font-weight:600;color:var(--warning);background:var(--warning-soft);border-radius:6px;padding:1px 6px}
 .event-image{display:block;width:100%;max-height:220px;object-fit:cover;border-radius:16px;margin:4px 0 16px;background:var(--fill)}
 .detail-lead.muted{color:var(--label-2);font-size:var(--t-body)}
 .steps-card,.legend-card{padding:20px}
@@ -346,7 +339,6 @@ section+section{margin-top:36px}
 .club-detail-heading h2{font-family:var(--font-display);font-size:var(--t-title1);font-weight:700;letter-spacing:-.025em;margin:2px 0 8px}
 .club-detail-heading>.button{flex-shrink:0}
 .club-detail-meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;font-size:var(--t-footnote);color:var(--label-2)}
-.club-detail-heading .demo-pill{min-height:24px;padding:0 9px;font-size:var(--t-caption)}
 .club-detail-heading>.button,.club-detail-heading>button{align-self:center}
 .detail-lead{font-size:var(--t-headline);line-height:1.5;margin-bottom:22px}
 .detail-columns{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-bottom:22px}
@@ -438,11 +430,6 @@ legend{font-weight:600;margin-bottom:10px;padding:0}
 .privacy-note{display:flex;gap:10px;margin-top:18px;padding:12px 14px;border-radius:12px;background:var(--fill);font-size:var(--t-footnote);color:var(--label-2)}
 .privacy-note svg{color:var(--accent)}
 .google-signin{display:flex;justify-content:center;min-height:44px}
-.demo-credentials form{margin-top:8px}
-.demo-credentials{margin-top:12px;font-size:var(--t-footnote);color:var(--label-2)}
-.demo-credentials summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:500;color:var(--accent);font-size:var(--t-subhead)}
-.demo-credentials p{margin-top:8px;line-height:1.6}
-.demo-credentials code{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-size:var(--t-footnote);background:var(--fill);border-radius:5px;padding:1px 5px;color:var(--label)}
 .interest-picker{display:flex;flex-wrap:wrap;gap:8px}
 .interest-option{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 14px;border-radius:999px;background:var(--fill);font-size:var(--t-subhead);font-weight:500;color:var(--label)}
 .interest-option:hover{background:var(--fill-strong)}

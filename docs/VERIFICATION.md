@@ -19,7 +19,7 @@ Run date: October 22, 2026. Local macOS ARM64 workspace, Node 24.21.0, Python 3.
 | Backend pytest suite | 14 passed | Authentication/session lifecycle, account ownership/deletion, officer scoping, input validation, duplicate/update/cancel behavior, source-backed FAQ/abstention, filters, persistence and audit regressions |
 | Connected application smoke test | 21 passed | Home/club/event HTTP routes, browser-facing gateway, HTTP-only cookies, login persistence, profile/saved state, recommendations, student write denial, FAQ citations, calendar output and cleanup; exercised in development and production servers |
 | Frozen dependency lock check | Passed | Offline pnpm frozen-lockfile validation |
-| Synthetic AI evaluation | Completed; errors disclosed | 28 club records; 18 queries, 14 FAQ cases, nine preference profiles. See EVALUATION.md/JSON |
+| Synthetic AI evaluation | Retired | The sample dataset and evaluation script were removed with the demo. |
 | Fixture generator consistency checks | Passed | 28 clubs, 41 events, references, synthetic labels, dates, durations, Eastern DST offsets |
 | Browser visual/interaction QA | Blocked | No browser surface was enabled; native Chrome access reported “Computer Use permissions are not granted” |
 | External user/assistive-technology testing | Not performed | Requires willing participants and consent |
@@ -33,8 +33,6 @@ The backend suite emits an upstream AnyIO/Starlette test-client deprecation warn
 pnpm typecheck
 pnpm build
 .venv/bin/python -m pytest backend/tests -q
-.venv/bin/python scripts/evaluate.py
-python3 data/build_fixtures.py
 ```
 
 Start both servers with `python3 scripts/dev.py`, then in another terminal:

@@ -31,7 +31,7 @@ def api(tmp_path):
     path = tmp_path / "seed.json"
     path.write_text(json.dumps({"clubs": [club("chess", "Chess Club"), club("bio", "Biology Society", category="Science")], "events": []}))
     db = tmp_path / "social.db"
-    app = create_app(db_path=db, seed_path=path, demo_mode=False, google_client_id="test-client", google_verifier=fake_verifier)
+    app = create_app(db_path=db, seed_path=path, google_client_id="test-client", google_verifier=fake_verifier)
     with TestClient(app, headers=ORIGIN, base_url="https://testserver") as client:
         yield client, db
 
@@ -211,7 +211,7 @@ def test_an_old_sqlite_database_gains_group_chats(tmp_path):
         conn.execute("INSERT INTO conversations VALUES ('c1','direct',NULL,'a','b','direct:a:b','2026-01-01','2026-01-01')")
     seed = tmp_path / "seed.json"
     seed.write_text(json.dumps({"clubs": [club("chess", "Chess Club")], "events": []}))
-    app = create_app(db_path=db, seed_path=seed, demo_mode=False, google_client_id="test-client", google_verifier=fake_verifier)
+    app = create_app(db_path=db, seed_path=seed, google_client_id="test-client", google_verifier=fake_verifier)
     with TestClient(app, headers=ORIGIN, base_url="https://testserver"):
         pass
     with sqlite3.connect(db) as conn:

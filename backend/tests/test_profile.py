@@ -21,7 +21,7 @@ def api(tmp_path):
             "events": [event("meetup", club_id="chess"), event("old", club_id="chess", starts="2026-09-01T18:30:00-04:00")]}
     path.write_text(json.dumps(seed))
     db = tmp_path / "profile.db"
-    app = create_app(db_path=db, seed_path=path, demo_mode=False, google_client_id="test-client", google_verifier=fake_verifier)
+    app = create_app(db_path=db, seed_path=path, google_client_id="test-client", google_verifier=fake_verifier)
     with TestClient(app, headers=ORIGIN, base_url="https://testserver") as client:
         yield client, db
 

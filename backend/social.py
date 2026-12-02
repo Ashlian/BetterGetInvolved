@@ -35,7 +35,7 @@ def netid_from_email(email):
 
 def assign_netid(conn, user_id, email):
     """Give an account its NetID. ScarletMail addresses are unique, so their NetIDs are too; any
-    other address (local demo or password accounts) gets a number added if its name is taken."""
+    other address gets a number added if its name is taken."""
     base, candidate, n = netid_from_email(email), None, 1
     candidate = base
     while conn.execute("SELECT 1 FROM users WHERE netid=? AND id<>?", (candidate, user_id)).fetchone():

@@ -48,11 +48,6 @@ export function AuthDialog({onClose, onSuccess}: {onClose: () => void; onSuccess
     }).catch(e => {if (active) setError((e as Error).message);});
     return () => {active = false;};
   }, [config]);
-  async function demoLogin(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); setLoading(true); setError('');
-    try {const user = await post<User>('/auth/login', {email, password}); onSuccess(user, !user.onboarded);}
-    catch (e) {setError((e as Error).message);} finally {setLoading(false);}
-  }
   const domain = config?.allowed_domains[0] || 'scarletmail.rutgers.edu';
   return <Dialog title="Sign in" onClose={onClose}>
     <p className="dialog-description">Use your Rutgers ScarletMail Google account (@{domain}). Signing in shows club contact details and lets you follow clubs and save events.</p>
@@ -62,14 +57,6 @@ export function AuthDialog({onClose, onSuccess}: {onClose: () => void; onSuccess
       <ErrorMessage message={error}/>
     </div>
     <div className="privacy-note"><ShieldCheck size={17}/><span>We only receive your name and ScarletMail address from Google. Your interests stay private. Profiles are private unless you choose to share yours with signed-in students. No student directory or social tracking. <a className="inline-link" href="/privacy" target="_blank" rel="noreferrer">Privacy Policy</a></span></div>
-    {config?.password_login && <details className="demo-credentials"><summary>Local demo accounts (demo mode only)</summary>
-      <p>Student: <code>student@demo.local</code> / <code>StudentDemo2026!</code><br/>Officer: <code>officer@demo.local</code> / <code>OfficerDemo2026!</code></p>
-      <form className="form-stack" onSubmit={demoLogin}>
-        <label>Demo email<input type="email" autoComplete="username" value={email} onChange={e => setEmail(e.target.value)} required maxLength={254} placeholder="student@demo.local"/></label>
-        <label>Password<input type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} required maxLength={128}/></label>
-        <SubmitButton loading={loading} className="button button-outline">Sign in to demo account</SubmitButton>
-      </form>
-    </details>}
   </Dialog>;
 }
 

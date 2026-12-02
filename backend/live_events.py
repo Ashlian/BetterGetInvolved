@@ -101,7 +101,6 @@ def normalize(raw):
         "source_url": url,
         "updated_at": clean.get("scrapedAt") or datetime.now(timezone.utc).isoformat(),
         "status": "scheduled",
-        "is_demo": False,
         "live": True,
         "source": clean.get("source") or "",
         "image_url": image,

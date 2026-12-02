@@ -32,7 +32,8 @@ def main():
         sys.exit("Install dependencies first; see README.md Quick start.")
     env = {**read_env_file(ROOT / ".env"), **os.environ}
     env["PATH"] = str(Path(node).parent) + os.pathsep + env.get("PATH", "")
-    env.setdefault("DEMO_MODE", "1")
+    # Local development is plain http, so the session cookie can't require HTTPS.
+    env.setdefault("COOKIE_SECURE", "0")
     children = []
 
     def stop(*_):
