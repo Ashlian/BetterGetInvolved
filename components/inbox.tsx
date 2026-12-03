@@ -3,8 +3,10 @@ import {useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardE
 import {ArrowLeft, Ban, Bell, LogOut, PenSquare, UserPlus, Users, CalendarDays, CalendarX2, CheckCheck, Inbox as InboxIcon, LoaderCircle, Megaphone, MessageCircle, MessageSquare, MessagesSquare, Send} from 'lucide-react';
 import {api, post, cleanName, dateFormat, relativeTime, type Conversation, type ConversationThread, type StudentCard, type Inbox, type Notification, type Unread} from '@/lib/api';
 import {ErrorMessage} from './account';
+import {useDraft} from '@/lib/use-draft';
 import UserAvatar from './avatar';
 import {ReportForm} from './detail-dialogs';
+import {MuteButton} from './mute-button';
 import {ClubArt} from './visuals';
 import '@/app/inbox.css';
 
@@ -24,8 +26,8 @@ const MESSAGE_MAX = 2000;
 const THREAD_POLL_MS = 10000;
 
 /** A message box that clears only once the message was accepted. */
-export function MessageComposer({label, placeholder, button = 'Send', onSend, autoFocus = false}: {label: string; placeholder: string; button?: string; onSend: (body: string) => Promise<void>; autoFocus?: boolean}) {
-  const [draft, setDraft] = useState(''); const [sending, setSending] = useState(false); const [error, setError] = useState('');
+export function MessageComposer({label, placeholder, button = 'Send', onSend, autoFocus = false, draftKey = null}: {label: string; placeholder: string; button?: string; onSend: (body: string) => Promise<void>; autoFocus?: boolean; /** Keeps the unsent text through a reload. */ draftKey?: string | null}) {
+  const [draft, setDraft] = useDraft(draftKey); const [sending, setSending] = useState(false); const [error, setError] = useState('');
   async function submit(event?: FormEvent) {
     event?.preventDefault();
     const body = draft.trim(); if (!body || sending) return;
@@ -156,6 +158,7 @@ function Thread({id, onBack, onChanged, onUnread, onOpenProfile, onOpenClub, onO
         <span><strong>{cleanName(thread.title)}</strong><small>{thread.side === 'club' ? `Asking ${clubName} · any manager can reply` : thread.kind === 'club' ? 'Every manager of this club can read and reply' : `@${thread.person?.netid ?? ''} · Direct message`}</small></span>
       </button>}
       {(thread.kind === 'group' || (thread.kind === 'direct' && thread.person && !thread.blocked_by_me)) && <button className="button button-secondary button-small thread-add" onClick={() => thread.kind === 'group' ? setShowMembers(true) : setAdding(open => !open)} aria-expanded={thread.kind === 'direct' ? adding : showMembers}><UserPlus size={15}/><span>Add people</span></button>}
+      <MuteButton kind="conversation" id={thread.id} className="thread-add"/>
     </header>
     {thread.kind === 'direct' && thread.person && adding && <StartGroup person={thread.person} onCancel={() => setAdding(false)} onStarted={onOpenConversation}/>}
     {thread.kind === 'group' && showMembers && <GroupSettings thread={thread} onChanged={next => {setThread(next); void changed.current();}} onLeft={() => {void changed.current(); onBack();}} onOpenProfile={onOpenProfile}/>}
@@ -171,7 +174,7 @@ function Thread({id, onBack, onChanged, onUnread, onOpenProfile, onOpenClub, onO
       })}
     </div>
     <ErrorMessage message={error}/>
-    {thread.can_reply ? <MessageComposer label="Write a message" placeholder={thread.side === 'club' ? `Reply for ${clubName}` : 'Write a message'} onSend={send}/> : <p className="thread-note"><Ban size={14}/>{thread.reply_note}{thread.blocked_by_me && <button className="inline-link" onClick={() => void unblock()}>Unblock</button>}</p>}
+    {thread.can_reply ? <MessageComposer label="Write a message" placeholder={thread.side === 'club' ? `Reply for ${clubName}` : 'Write a message'} onSend={send} draftKey={`conversation:${thread.id}`}/> : <p className="thread-note"><Ban size={14}/>{thread.reply_note}{thread.blocked_by_me && <button className="inline-link" onClick={() => void unblock()}>Unblock</button>}</p>}
     <ReportForm kind="conversation" id={thread.id}/>
   </section>;
 }
@@ -221,7 +224,7 @@ function NewMessage({onCancel, onSent}: {onCancel: () => void; onSent: (id: stri
     <input id="message-to" className="text-field" value={to} onChange={e => setTo(e.target.value)} placeholder="NetIDs, like abc123 or abc123, xyz45" autoCapitalize="none" autoComplete="off" spellCheck={false} maxLength={600} autoFocus/>
     <p className="fine-print">{netids.length > 1 ? `A group chat with ${netids.length} people and you. You can add friends and people who have messaged you.` : 'One NetID for a direct message, or several for a group chat.'}</p>
     {netids.length > 1 && <><label className="field-label" htmlFor="group-name">Group name <span className="label-note">(optional)</span></label><input id="group-name" className="text-field" value={name} onChange={e => setName(e.target.value)} maxLength={60} placeholder="Chess crew"/></>}
-    <MessageComposer label="Message" placeholder="Write a message" onSend={send}/>
+    <MessageComposer label="Message" placeholder="Write a message" onSend={send} draftKey="new-message"/>
   </section>;
 }
 

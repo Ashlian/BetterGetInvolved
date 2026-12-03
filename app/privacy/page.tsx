@@ -69,6 +69,7 @@ export default function PrivacyPage() {
           <li><strong>Club managers</strong> are listed by display name on their club’s page for signed-in students. If a club’s public information lists your ScarletMail address, you become one of its managers when you sign in; any manager can remove you, and you can remove yourself.</li>
         <li><strong>Direct messages</strong> can be read by the two people in the conversation, and <strong>group chats</strong> by everyone in the group, including people added later. <strong>Questions to a club</strong>, with your display name, can be read by everyone who manages that club now or later. Messages are stored in the app’s database and are not end-to-end encrypted; ClRUb’s operators could access them, for example to look into a report.</li>
         <li><strong>Notifications</strong> about comments, announcements, and events are visible only to you.</li>
+        <li><strong>Push notifications</strong> are off until you turn them on. When you do, we store a delivery address for that device from your browser’s push service (Apple, Google, Mozilla, or Microsoft). Notifications say who did what, and message notifications include the first 100 characters of the message, so they may appear on your lock screen. You can choose which kinds you get and mute clubs, chats, and discussions. Muting never hides anything from your Inbox. Turning notifications off, signing out on that device, or deleting your account removes the device’s address.</li>
         <li><strong>Club owners</strong> see totals only: how many people follow their club and save or RSVP to its events, never who.</li>
           <li><strong>“Followed together” links</strong> between clubs are only created when at least three people follow both clubs, so no individual’s follows can be worked out.</li>
         </ul>
@@ -82,6 +83,7 @@ export default function PrivacyPage() {
           <li><strong>Vercel</strong> for hosting.</li>
           <li><strong>OpenStreetMap</strong> for the campus map on Home and Orbit. Your browser loads the map images directly from OpenStreetMap, which receives your IP address and the area being viewed, but not your account or location.</li>
           <li><strong>Supabase</strong> for the database where your account and activity are stored.</li>
+          <li><strong>Your browser’s push service</strong> (Apple, Google, Mozilla, or Microsoft), only if you turn on notifications. It delivers each notification to your device. The notification’s text is encrypted so that only your device can read it.</li>
         </ul>
         <p>Club information comes from public student organization profiles on The Arc. Rutgers event listings come from Rutgers getINVOLVED and Rutgers Recreation through Scarlet Sync. None of your data is sent to those sources.</p>
         <p>ClRUb’s use of information received from Google APIs follows the <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noreferrer">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
@@ -89,7 +91,7 @@ export default function PrivacyPage() {
 
       <section>
         <h2>Keeping and deleting your data</h2>
-        <p>Your data is kept while your account exists. To delete it, go to <strong>Profile → Privacy and account → Delete my account and data</strong>. That permanently removes your profile, photo, preferences, follows, saves, RSVPs, sign-in sessions, messages, notifications, and forum posts and comments. Your direct conversations, and questions you asked clubs, are removed for everyone in them. Deleting a post also removes other people’s replies to it. Copies may remain in routine database backups for a short time before they are overwritten.</p>
+        <p>Your data is kept while your account exists. To delete it, go to <strong>Profile → Privacy and account → Delete my account and data</strong>. That permanently removes your profile, photo, preferences, follows, saves, RSVPs, sign-in sessions, messages, notifications, push notification settings and device addresses, and forum posts and comments. Your direct conversations, and questions you asked clubs, are removed for everyone in them. Deleting a post also removes other people’s replies to it. Copies may remain in routine database backups for a short time before they are overwritten.</p>
         <p>You can also edit or clear any profile field, remove your photo, make your profile private again, or stop new people from messaging you at any time.</p>
       </section>
 

@@ -21,6 +21,8 @@ import {CampusMark, ClubArt, campusSlug, categoryIcon, Wordmark} from './visuals
 import HomeExperience from './home-experience';
 import {CampusMap} from './campus-map';
 import {ThemeMenu} from './theme';
+import {clearDrafts, setDraftOwner} from '@/lib/drafts';
+import {clearPushCache, forgetDevicePush, registerServiceWorker, syncAppBadge, syncDevicePush} from '@/lib/push';
 
 type View = 'home' | 'discover' | 'orbit' | 'events' | 'forums' | 'inbox' | 'profile' | 'person' | 'officer';
 const NO_UNREAD: Unread = {messages: 0, notifications: 0};
@@ -39,6 +41,8 @@ export default function CampusApp({initialClubId, initialEventId, initialForumPo
   const [view, setView] = useState<View>(initialView); const [directory, setDirectory] = useState(false);const [dailyMode,setDailyMode]=useState(initialDaily);
   const [clubs, setClubs] = useState<Club[]>([]); const [recommendations, setRecommendations] = useState<Recommendation[]>([]); const [method, setMethod] = useState('');
   const [events, setEvents] = useState<CampusEvent[]>([]); const [user, setUser] = useState<User | null>(null); const [saved, setSaved] = useState<Saved>(EMPTY_SAVED);
+  // Set during render, before any composer below reads a draft, so drafts never cross accounts.
+  setDraftOwner(user?.id ?? null);
   const [loading, setLoading] = useState(true); const [loadError, setLoadError] = useState(''); const [toast, setToast] = useState<{text: string; error?: boolean} | null>(null);
   const [authOpen, setAuthOpen] = useState(false); const [onboarding, setOnboarding] = useState(false); const [aboutOpen, setAboutOpen] = useState(false);
   const [clubDetail, setClubDetail] = useState<Club | null>(null); const [eventDetail, setEventDetail] = useState<CampusEvent | null>(null);
@@ -121,6 +125,10 @@ export default function CampusApp({initialClubId, initialEventId, initialForumPo
     return () => {active = false; clearTimeout(timer);};
   }, [view, eventQuery, eventCampus, eventCategory]);
 
+  // The service worker shows push notifications; registering it asks for nothing.
+  useEffect(() => {void registerServiceWorker();}, []);
+  // Notification settings belong to one student; a device keeps notifications only for whoever turned them on.
+  useEffect(() => {clearPushCache(); if (user?.id) void syncDevicePush(user.id);}, [user?.id]);
   // Unread counts for the Inbox badge: on sign-in, every minute while the page is visible, and on return to it.
   useEffect(() => {
     setUnread(NO_UNREAD); setConversationId(null);
@@ -134,6 +142,8 @@ export default function CampusApp({initialClubId, initialEventId, initialForumPo
   const updateUnread = useCallback((next: Unread) => setUnread(current => current.messages === next.messages && current.notifications === next.notifications ? current : next), []);
   const navView = view === 'inbox' || view === 'person' ? 'forums' : view;
   const unreadTotal = unread.messages + unread.notifications;
+  // The same number on the installed app's icon; cleared on sign-out.
+  useEffect(() => syncAppBadge(user ? unreadTotal : 0), [user, unreadTotal]);
   /** Another student's profile page (your own goes to Profile). `who` is a NetID or account id. */
   function openPerson(who: string) {
     if (!user) {setAuthOpen(true); return;}
@@ -251,7 +261,7 @@ export default function CampusApp({initialClubId, initialEventId, initialForumPo
     const reopen = signInFromClub.current && nextClubs?.find(c => c.id === signInFromClub.current); signInFromClub.current = null;
     if (isNew) setOnboarding(true); else {if (reopen) setClubDetail(reopen); notify(`Welcome back, ${next.display_name.split(' ')[0]}.`);}
   }
-  async function logout() {try {await post('/auth/logout'); setUser(null); setSaved(EMPTY_SAVED); setView('home'); void refreshClubs().catch(e => notify(e.message, true)); void refreshRecommendations().catch(e => notify(e.message, true)); notify('Signed out.');} catch (e) {notify((e as Error).message, true);}}
+  async function logout() {try {await forgetDevicePush(); await post('/auth/logout'); clearDrafts(); setUser(null); setSaved(EMPTY_SAVED); setView('home'); void refreshClubs().catch(e => notify(e.message, true)); void refreshRecommendations().catch(e => notify(e.message, true)); notify('Signed out.');} catch (e) {notify((e as Error).message, true);}}
   async function profileSaved(next: User) {setUser(next); setOnboarding(false); await refreshRecommendations().catch(e => notify(e.message, true));}
   async function rsvp(status: 'going' | 'interested' | 'none') {if (!eventDetail) return; if (!user) {setEventDetail(null); setAuthOpen(true); return;} const result = await post<{status: string}>(`/events/${eventDetail.id}/rsvp`, {status}); setSaved(s => {const rsvps = {...s.rsvps}; if (result.status === 'none') delete rsvps[eventDetail.id]; else rsvps[eventDetail.id] = result.status as 'going' | 'interested'; return {...s, rsvps};}); notify(status === 'none' ? 'RSVP cleared.' : status === 'going' ? 'Marked as going.' : 'Marked as interested.');}
   function openEvent(event: CampusEvent) {setClubDetail(null); setEventDetail(event);}
@@ -329,7 +339,7 @@ export default function CampusApp({initialClubId, initialEventId, initialForumPo
         {view === 'profile' && (user ? <ProfilePage key={user.id} user={user} managedClubs={managedClubs} tab={profileTab} onTab={setProfileTab} refreshKey={profileKey} savedEventIds={saved.event_ids}
             onUser={next => void profileSaved(next)} onOpenClub={setClubDetail} onOpenEvent={openEvent} onFollow={follow} onLater={bookmark} onSaveEvent={saveEvent}
             onManage={() => go('officer')} onLogout={() => void logout()} onExplore={where => go(where)}
-            onDeleted={() => {setUser(null); setSaved(EMPTY_SAVED); go('home'); void refreshClubs().catch(e => notify(e.message, true)); void refreshRecommendations().catch(e => notify(e.message, true)); notify('Your account and personal data were deleted.');}}/>
+            onDeleted={async () => {await forgetDevicePush(); clearDrafts(); setUser(null); setSaved(EMPTY_SAVED); go('home'); void refreshClubs().catch(e => notify(e.message, true)); void refreshRecommendations().catch(e => notify(e.message, true)); notify('Your account and personal data were deleted.');}}/>
           : <GuestPrompt onSignIn={() => setAuthOpen(true)} title="Sign in to see your profile" description="Your clubs, events, and saved items in one place. Profiles are private unless you choose to share them."/>)}
         {view === 'officer' && (isOfficer ? <OfficerPanel allEvents={events} categories={categories} onView={setClubDetail} onOpenPerson={openPerson} onAccessChanged={() => {void api<User>('/auth/me').then(setUser).catch(e => notify((e as Error).message, true));}} onRefresh={() => {void Promise.all([api<Club[]>('/clubs'), api<CampusEvent[]>('/events')]).then(([nextClubs, nextEvents]) => {setClubs(nextClubs); setEvents(nextEvents); setEventResults(nextEvents);}).catch(e => notify(e.message, true));}}/> : (user ? <div className="surface empty-state guest-prompt"><span className="empty-symbol"><Users size={28}/></span><h2>You don’t manage any clubs</h2><p>The club manager appears once you’re listed as an owner of a club. Ask the site admins to add your ScarletMail address.</p></div> : <GuestPrompt onSignIn={() => setAuthOpen(true)} title="For club owners" description="Sign in with your ScarletMail to manage the clubs you own."/>))}
         <footer className="page-footer"><p>ClRUb is an independent student project, not affiliated with Rutgers University. Rutgers events come from getINVOLVED and Rutgers Recreation via Scarlet Sync; clubs come from their public profiles on The Arc.</p><p className="footer-links"><button className="inline-link" onClick={() => setAboutOpen(true)}>About ClRUb</button><a className="inline-link" href="/privacy">Privacy Policy</a>{SUPPORT_EMAIL && <a className="inline-link" href={`mailto:${SUPPORT_EMAIL}`}>Contact</a>}</p></footer>

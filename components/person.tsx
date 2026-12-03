@@ -68,7 +68,7 @@ export default function PersonPage({who, onOpenClub, onOpenConversation, onResol
         {person.can_message && !composing && <button className="button button-secondary" onClick={() => setComposing(true)}><MessageSquare size={16}/>Message</button>}
       </div>}
       {confirm === 'unfriend' && <div className="person-confirm"><span>Remove {first} as a friend? They won’t be told.</span><button className="text-button" disabled={busy} onClick={() => void act(() => api(`/friends/${person.id}`, {method: 'DELETE'}))}><UserMinus size={15}/>Remove friend</button><button className="text-button muted" onClick={() => setConfirm(null)}>Cancel</button></div>}
-      {composing && <><MessageComposer label={`Message ${person.display_name}`} placeholder={`Message ${first}`} onSend={send} autoFocus/>{person.relation !== 'friends' && <p className="fine-print">You can send one message until they reply.</p>}</>}
+      {composing && <><MessageComposer label={`Message ${person.display_name}`} placeholder={`Message ${first}`} onSend={send} autoFocus draftKey={`message-to:${person.id}`}/>{person.relation !== 'friends' && <p className="fine-print">You can send one message until they reply.</p>}</>}
       {!person.can_message && !person.blocked && <p className="fine-print">{first} isn’t accepting messages from new people. Friends can always message each other.</p>}
       {person.blocked && <p className="private-note">You blocked {first}. <button className="inline-link" disabled={busy} onClick={() => void act(() => api(`/users/${person.id}/block`, {method: 'DELETE'}))}>Unblock</button></p>}
       <ErrorMessage message={actionError}/>

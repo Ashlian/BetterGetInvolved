@@ -8,6 +8,7 @@ import Dialog from './dialog';
 import {ReportForm} from './detail-dialogs';
 import {EventRow} from './event-calendar';
 import {MessageComposer} from './inbox';
+import PushSettings from './push-settings';
 import {ClubArt} from './visuals';
 import {motion, useReducedMotion} from 'motion/react';
 
@@ -96,6 +97,7 @@ export function ProfilePage({user, managedClubs, tab, onTab, refreshKey, savedEv
         : <Empty icon={MessageSquare} title="No activity yet" text="Your forum posts and comments show up here." action="Open Social" onAction={() => onExplore('forums')}/>}
     </section>
 
+    <PushSettings user={user}/>
     <AccountSettings user={user} onLogout={onLogout} onDeleted={onDeleted}/>
     {editing && <EditProfileDialog user={user} onClose={() => setEditing(false)} onSaved={next => {onUser(next); setEditing(false);}} onPhoto={onUser}/>}
   </div>;

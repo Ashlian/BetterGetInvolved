@@ -1,5 +1,40 @@
 # Verification record
 
+## Installable app and push notifications — December 3, 2026
+
+Local only: nothing was committed or deployed, and no VAPID keys were created.
+
+- **Backend:** **139 passed, 23 skipped** (Postgres-only cases need an opt-in database). `backend/tests/test_push.py` has 44 tests:
+  - subscriptions, sign-out, account switching (including signing in over an old session) and deletion
+  - push-service allowlist: metadata IPs, localhost, look-alike hosts, ports, `http`, and URLs that URL parsers read differently (backslashes, spaces, control characters, non-ASCII) are rejected, and every accepted host must match the one the HTTP library sends to
+  - delivery after commit only; mutes; dead (404/410) and failing subscriptions
+  - notification and message wording, links and recipients (author and blocked people excluded)
+  - categories and mutes, the unread badge count
+  - one test with real VAPID signing and real encryption, decrypted with the device's key
+- **TypeScript and production build:** passed. The build lists `/manifest.webmanifest` and `/apple-icon.png`.
+- **Over HTTP (production build with a local API):**
+  - the manifest loads with both icons
+  - `/sw.js` is served uncached as JavaScript
+  - pages link the apple-touch-icon and the manifest
+  - `/api/push/config` is `no-store` and returns `null` without keys
+  - push writes are 401 when signed out and 403 from another origin
+- **Service worker and `lib/push.ts`:** checked in Node with stand-in browser APIs:
+  - showing notifications, including bad or off-site links
+  - opening and focusing the right window
+  - the app badge
+  - turning notifications on and off, and the shared-device rules
+  - settings caching
+- **Unsent drafts:** messages, club questions, forum comments and new posts are kept in the tab's `sessionStorage`, so a reload such as tapping a notification doesn't lose them. `lib/drafts.ts` was checked in Node: per-key storage, nothing kept while signed out, cleared on sign-out and when another student signs in, and broken storage behaves like none. `useDraft` was checked with React server rendering.
+- **Independent review:** a fresh reviewer found an allowlist bypass (a backslash made the server's HTTP library read a different host). It was fixed with tests before this entry was finalised.
+- **Not yet checked in a real browser:**
+  - installing from Chrome
+  - permission prompts
+  - receiving a notification and clicking it
+  - the Dock badge
+  - Android over USB
+
+  These need VAPID keys in `.env` and a person at the browser. Follow Task 10 of `docs/superpowers/plans/2026-12-03-pwa-push-notifications.md`.
+
 ## Forums update — November 12, 2026
 
 - Optimized Next.js build passed, including `/forums` and `/forums/[id]`; TypeScript passed.

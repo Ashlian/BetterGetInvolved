@@ -98,6 +98,8 @@ The site deploys as **two Vercel projects from this repository**: the Next.js si
 | `PROXY_SECRET` | a long random string, the same in both projects |
 | `CRON_SECRET` | another long random string, the same in both projects |
 | `DB_POOL_MAX` | `3` |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | the key pair from `npx web-push generate-vapid-keys` (optional: without them, phone notifications are off) |
+| `VAPID_SUBJECT` | `mailto:` followed by the support address |
 
 **Site project:** Root Directory is the repository root. Set `API_URL` to the API's production URL, the same `PROXY_SECRET` and `CRON_SECRET`, and `NEXT_PUBLIC_SUPPORT_EMAIL` (shown in the footer and the privacy policy; read at build time). `vercel.json` schedules `/api/cron/live-events` daily.
 
@@ -107,7 +109,7 @@ On Vercel, the first request after a quiet period takes a few seconds while the 
 
 ## Environment variables
 
-All are listed in [.env.example](../.env.example). `API_URL` is the backend for the site's proxy. `DATABASE_URL` selects Supabase; without it, `DATABASE_PATH` is the SQLite file. `ALLOWED_ORIGINS` lists exact browser origins allowed to write. `COOKIE_SECURE` defaults to 1; `scripts/dev.py` sets it to 0 for local http. For a containerized local run, use `docker compose up --build`.
+All are listed in [.env.example](../.env.example). `API_URL` is the backend for the site's proxy. `DATABASE_URL` selects Supabase; without it, `DATABASE_PATH` is the SQLite file. `ALLOWED_ORIGINS` lists exact browser origins allowed to write. `COOKIE_SECURE` defaults to 1; `scripts/dev.py` sets it to 0 for local http. `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` turn on phone push notifications; all three are needed. For a containerized local run, use `docker compose up --build`.
 
 ## More
 

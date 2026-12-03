@@ -57,6 +57,10 @@ export type FriendsFollowing = {club: Club; friends: StudentCard[]; latest: stri
 /** Names are only sent to signed-in students; guests get the count. */
 export type ClubManagers = {count: number; managers: StudentCard[]; is_manager: boolean; conversation_id: string | null};
 export type Unread = {messages: number; notifications: number};
+export type PushConfig = {public_key: string | null};
+export type PushCategory = 'messages' | 'announcements' | 'events' | 'forums' | 'friends' | 'management';
+export type MuteKind = 'club' | 'conversation' | 'post';
+export type PushPreferences = {categories: Record<PushCategory, boolean>; muted: Record<MuteKind, string[]>};
 export type Conversation = {
   id: string; kind: 'direct' | 'club' | 'group';
   /** Groups only: the chosen name (the title falls back to members' names) and the members. */

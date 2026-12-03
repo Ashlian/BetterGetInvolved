@@ -13,6 +13,8 @@ from datetime import datetime, timedelta, timezone
 from fastapi import Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from . import push
+
 MESSAGE_SCHEMA = """
 CREATE TABLE IF NOT EXISTS conversations(id TEXT PRIMARY KEY, kind TEXT NOT NULL CHECK(kind IN ('direct','club','group')), club_id TEXT REFERENCES clubs(id) ON DELETE CASCADE, starter_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, other_id TEXT REFERENCES users(id) ON DELETE CASCADE, pair_key TEXT NOT NULL UNIQUE, name TEXT, created_at TEXT NOT NULL, last_message_at TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS conversations_starter_idx ON conversations(starter_id,last_message_at);
@@ -135,6 +137,10 @@ def notify(conn, user_ids, kind, *, actor_id=None, club_id=None, post_id=None, c
         chunk = users[start:start + 80]
         rows = [value for u in chunk for value in (str(uuid.uuid4()), u, kind, actor_id, club_id, post_id, comment_id, event_id, stamp)]
         conn.execute("INSERT INTO notifications(id,user_id,kind,actor_id,club_id,post_id,comment_id,event_id,created_at) VALUES " + ",".join(["(?,?,?,?,?,?,?,?,?)"] * len(chunk)), rows)
+    if users:
+        # Sent to phones once the request succeeds, minus anyone who muted it.
+        push.queue(users, push.notification_payload(conn, kind, actor_id=actor_id, club_id=club_id, post_id=post_id, event_id=event_id),
+                   push.notification_mutes(kind, club_id=club_id, post_id=post_id))
 
 
 def followers(conn, club_id):
@@ -165,6 +171,27 @@ def notify_event(conn, event, kind, actor_id):
     else:
         users = [r[0] for r in conn.execute("SELECT user_id FROM saves WHERE event_id=? UNION SELECT user_id FROM rsvps WHERE event_id=?", (event["id"], event["id"]))]
     notify(conn, users, kind, actor_id=actor_id, club_id=event["club_id"], event_id=event["id"])
+
+
+def unread_counts(conn, user_id):
+    messages = conn.execute(f"""SELECT COUNT(*) FROM conversations c JOIN messages m ON m.conversation_id=c.id
+        LEFT JOIN conversation_reads r ON r.conversation_id=c.id AND r.user_id=?
+        WHERE {MINE} AND {INCOMING} AND (r.read_at IS NULL OR m.created_at>r.read_at)""", (user_id,) * (MINE_ARGS + 4)).fetchone()[0]
+    notes = conn.execute("SELECT COUNT(*) FROM notifications WHERE user_id=? AND read_at IS NULL", (user_id,)).fetchone()[0]
+    return {"messages": messages, "notifications": notes}
+
+
+def message_recipients(conn, conversation, author_id, as_club):
+    """Who a new message is for: everyone else in the conversation, minus blocks either way."""
+    if conversation["kind"] == "direct":
+        users = [conversation["other_id"] if conversation["starter_id"] == author_id else conversation["starter_id"]]
+    elif conversation["kind"] == "group":
+        users = [r[0] for r in conn.execute("SELECT user_id FROM conversation_members WHERE conversation_id=?", (conversation["id"],))]
+    elif as_club:
+        users = [conversation["starter_id"]]
+    else:
+        users = [r[0] for r in conn.execute("SELECT user_id FROM officers WHERE club_id=?", (conversation["club_id"],))]
+    return sorted({u for u in users if u and u != author_id and not is_blocked(conn, author_id, u)})
 
 
 def participant(conn, conversation_id, user_id):
@@ -212,6 +239,7 @@ def register(app, store, current_user, optional_user, student_card):
         conn.execute("INSERT INTO messages(id,conversation_id,author_id,as_club,body,created_at) VALUES (?,?,?,?,?,?)", (str(uuid.uuid4()), conversation["id"], user_id, int(as_club), body, stamp))
         conn.execute("UPDATE conversations SET last_message_at=? WHERE id=?", (stamp, conversation["id"]))
         mark_read(conn, conversation["id"], user_id, stamp)
+        push.queue(message_recipients(conn, conversation, user_id, as_club), push.message_payload(conn, conversation, user_id, as_club, body), push.message_mutes(conversation))
 
     def members_of(conn, conversation_id):
         return conn.execute("SELECT u.* FROM conversation_members m JOIN users u ON u.id=m.user_id WHERE m.conversation_id=? ORDER BY m.joined_at,u.display_name", (conversation_id,)).fetchall()
@@ -355,13 +383,6 @@ def register(app, store, current_user, optional_user, student_card):
             can_reply, note = False, "No one manages this club on ClRUb right now."
         return {**summary, "can_reply": can_reply, "reply_note": note, "messages": [
             {"id": m["id"], "body": m["body"], "created_at": m["created_at"], "mine": m["author_id"] == user["id"], "as_club": bool(m["as_club"]), "author_id": m["author_id"], "author_name": m["display_name"]} for m in reversed(messages)]}
-
-    def unread_counts(conn, user_id):
-        messages = conn.execute(f"""SELECT COUNT(*) FROM conversations c JOIN messages m ON m.conversation_id=c.id
-            LEFT JOIN conversation_reads r ON r.conversation_id=c.id AND r.user_id=?
-            WHERE {MINE} AND {INCOMING} AND (r.read_at IS NULL OR m.created_at>r.read_at)""", (user_id,) * (MINE_ARGS + 4)).fetchone()[0]
-        notes = conn.execute("SELECT COUNT(*) FROM notifications WHERE user_id=? AND read_at IS NULL", (user_id,)).fetchone()[0]
-        return {"messages": messages, "notifications": notes}
 
     @app.get("/api/inbox/unread")
     def inbox_unread(user=Depends(current_user)):

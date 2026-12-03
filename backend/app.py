@@ -32,7 +32,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from . import graph as club_graph
-from . import live_events, messaging, social
+from . import live_events, messaging, push, social
 from .db import SQLite, open_database
 from .search import HybridIndex, MODEL_NAME, answer_faq, parse_constraints, same_campus, tokens
 
@@ -117,6 +117,17 @@ def google_token_verifier(client_id):
 
 def now_iso():
     return datetime.now(timezone.utc).isoformat()
+
+
+def session_hash(request):
+    """The stored hash of this request's session cookie, or None when signed out."""
+    token = request.cookies.get(COOKIE)
+    return hashlib.sha256(token.encode()).hexdigest() if token else None
+
+
+def unread_total(conn, user_id):
+    """Unread messages plus notifications: the number on the installed app's icon."""
+    return sum(messaging.unread_counts(conn, user_id).values())
 
 
 class Input(BaseModel):
@@ -356,7 +367,7 @@ CREATE INDEX IF NOT EXISTS forum_posts_club_idx ON forum_posts(club_id,created_a
 CREATE INDEX IF NOT EXISTS forum_posts_author_idx ON forum_posts(author_id);
 CREATE INDEX IF NOT EXISTS forum_comments_thread_idx ON forum_comments(post_id,created_at,id);
 CREATE INDEX IF NOT EXISTS forum_comments_author_idx ON forum_comments(author_id);
-""" + messaging.MESSAGE_SCHEMA + social.FRIEND_SCHEMA
+""" + messaging.MESSAGE_SCHEMA + social.FRIEND_SCHEMA + push.PUSH_SCHEMA
 
 
 # Standard SQL shared by SQLite and Postgres. Last activity is derived from
@@ -614,8 +625,9 @@ def student_card(row, viewer, conn=None):
 LIVE_SYNC_SECONDS = 3 * 60 * 60
 
 
-def create_app(db_path=None, seed_path=None, live_sync=None, database_url=None, db_schema="public", google_client_id=None, google_verifier=None, today=None):
-    """`today` fixes the date that searches like "this weekend" count from (tests only)."""
+def create_app(db_path=None, seed_path=None, live_sync=None, database_url=None, db_schema="public", google_client_id=None, google_verifier=None, today=None, push_sender=None, vapid_public_key=None):
+    """`today` fixes the date that searches like "this weekend" count from (tests only).
+    `push_sender` sends one Web Push message; tests pass a fake one."""
     # On Vercel there's no background sync thread: serverless functions freeze between
     # requests, so a cron request syncs instead.
     serverless = bool(os.getenv("VERCEL"))
@@ -636,6 +648,10 @@ def create_app(db_path=None, seed_path=None, live_sync=None, database_url=None, 
     google_client_id = os.getenv("GOOGLE_CLIENT_ID", "").strip() if google_client_id is None else google_client_id
     verify_google = google_verifier or (google_token_verifier(google_client_id) if google_client_id else None)
     email_domains = [d.strip().lower() for d in os.getenv("ALLOWED_EMAIL_DOMAINS", DEFAULT_EMAIL_DOMAINS).split(",") if d.strip()]
+    vapid_public_key = vapid_public_key if vapid_public_key is not None else (os.getenv("VAPID_PUBLIC_KEY", "").strip() or None)
+    push_sender = push_sender or push.sender_from_env()
+    # Without a sender the public key is withheld too, so the site hides notification controls.
+    vapid_public_key = vapid_public_key if push_sender else None
     club_index, event_index = HybridIndex(), HybridIndex()
     windows = defaultdict(deque)
     rate_lock = threading.Lock()
@@ -725,10 +741,19 @@ def create_app(db_path=None, seed_path=None, live_sync=None, database_url=None, 
                 for old_key in list(windows):
                     if not windows[old_key] or windows[old_key][-1] < timestamp - 60:
                         del windows[old_key]
-        response = await call_next(request)
+        # Pushes queued by the route go out only after it succeeded (its transaction has committed
+        # by the time call_next returns). The list is shared with the route's worker thread.
+        token = push.pending.set([])
+        try:
+            response = await call_next(request)
+        finally:
+            items = push.pending.get()
+            push.pending.reset(token)
+        if items and push_sender and response.status_code < 400:
+            await asyncio.to_thread(push.deliver, store, items, push_sender, unread_total)
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "same-origin"
-        if path.startswith(("/api/auth", "/api/profile", "/api/saved", "/api/recommendations", "/api/officer", "/api/forums", "/api/inbox", "/api/conversations", "/api/notifications", "/api/announcements")) or path.endswith("/managers") or (path.startswith("/api/users/") and not path.endswith("/avatar")):
+        if path.startswith(("/api/auth", "/api/profile", "/api/saved", "/api/recommendations", "/api/officer", "/api/forums", "/api/inbox", "/api/conversations", "/api/notifications", "/api/announcements", "/api/push")) or path.endswith("/managers") or (path.startswith("/api/users/") and not path.endswith("/avatar")):
             response.headers["Cache-Control"] = "no-store"
         return response
 
@@ -775,10 +800,12 @@ def create_app(db_path=None, seed_path=None, live_sync=None, database_url=None, 
 
     def start_session(response, user_id):
         token = secrets.token_urlsafe(32)
+        digest = hashlib.sha256(token.encode()).hexdigest()
         with store.connect() as conn:
             conn.execute("DELETE FROM sessions WHERE expires_at<=?", (time.time(),))
-            conn.execute("INSERT INTO sessions VALUES (?,?,?)", (hashlib.sha256(token.encode()).hexdigest(),user_id,time.time()+SESSION_SECONDS))
+            conn.execute("INSERT INTO sessions VALUES (?,?,?)", (digest,user_id,time.time()+SESSION_SECONDS))
         response.set_cookie(COOKIE, token, max_age=SESSION_SECONDS, httponly=True, secure=os.getenv("COOKIE_SECURE", "1") == "1", samesite="lax", path="/")
+        return digest
 
     def reference_day():
         return today or datetime.now(ZoneInfo("America/New_York")).date()
@@ -1070,19 +1097,27 @@ def create_app(db_path=None, seed_path=None, live_sync=None, database_url=None, 
                     social.assign_netid(conn, new_id, email)
                 row = conn.execute("SELECT * FROM users WHERE google_sub=?", (claims["sub"],)).fetchone()
             claim_club_invites(conn, row["id"], row["email"])
-        old_token = request.cookies.get(COOKIE)
-        if old_token:
+        old_digest = session_hash(request)
+        if old_digest:
             with store.connect() as conn:
-                conn.execute("DELETE FROM sessions WHERE token_hash=?", (hashlib.sha256(old_token.encode()).hexdigest(),))
-        start_session(response, row["id"])
+                conn.execute("DELETE FROM sessions WHERE token_hash=?", (old_digest,))
+        new_digest = start_session(response, row["id"])
+        if old_digest:
+            with store.connect() as conn:
+                # Signing in over an old session on this browser: its notifications stay with the same
+                # student (and still end at sign-out), but never pass to someone else.
+                conn.execute("UPDATE push_subscriptions SET session_hash=? WHERE session_hash=? AND user_id=?", (new_digest, old_digest, row["id"]))
+                conn.execute("DELETE FROM push_subscriptions WHERE session_hash=?", (old_digest,))
         return account(row)
 
     @app.post("/api/auth/logout")
     def logout(request: Request, response: Response):
-        token = request.cookies.get(COOKIE)
-        if token:
+        digest = session_hash(request)
+        if digest:
             with store.connect() as conn:
-                conn.execute("DELETE FROM sessions WHERE token_hash=?", (hashlib.sha256(token.encode()).hexdigest(),))
+                # This device's notifications belong to the account signing out.
+                conn.execute("DELETE FROM push_subscriptions WHERE session_hash=?", (digest,))
+                conn.execute("DELETE FROM sessions WHERE token_hash=?", (digest,))
         response.delete_cookie(COOKIE,path="/")
         return {"ok": True}
 
@@ -1603,6 +1638,7 @@ def create_app(db_path=None, seed_path=None, live_sync=None, database_url=None, 
 
     messaging.register(app, store, current_user, optional_user, student_card)
     social.register(app, store, current_user, student_card, public_club, messaging.notify, messaging.is_blocked)
+    push.register(app, store, current_user, session_hash, vapid_public_key, messaging.participant)
     return app
 
 

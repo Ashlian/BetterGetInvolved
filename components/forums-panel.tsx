@@ -32,7 +32,10 @@ import {
 import UserAvatar from './avatar';
 import Dialog from './dialog';
 import {ErrorMessage} from './account';
+import {writeDraft} from '@/lib/drafts';
+import {useDraft} from '@/lib/use-draft';
 import {ReportForm} from './detail-dialogs';
+import {MuteButton} from './mute-button';
 import '@/app/forums.css';
 
 type ForumsPanelProps = {
@@ -78,11 +81,12 @@ export default function ForumsPanel({
   const [notice, setNotice] = useState('');
   const [newPostOpen, setNewPostOpen] = useState(false);
   const [draftClubId, setDraftClubId] = useState('');
-  const [draftTitle, setDraftTitle] = useState('');
-  const [draftBody, setDraftBody] = useState('');
+  // Unsent text survives a reload (see lib/drafts.ts).
+  const [draftTitle, setDraftTitle] = useDraft('forum-post-title');
+  const [draftBody, setDraftBody] = useDraft('forum-post-body');
   const [postError, setPostError] = useState('');
   const [publishing, setPublishing] = useState(false);
-  const [commentDraft, setCommentDraft] = useState('');
+  const [commentDraft, setCommentDraft] = useDraft(selectedId ? `forum-comment:${selectedId}` : null);
   const [commentError, setCommentError] = useState('');
   const [commenting, setCommenting] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
@@ -167,7 +171,6 @@ export default function ForumsPanel({
   }, [thread?.id]);
 
   function openThread(id: string) {
-    if (id !== selectedId) setCommentDraft('');
     setSelectedId(id);
     setNotice('');
   }
@@ -204,7 +207,6 @@ export default function ForumsPanel({
       setNewPostOpen(false);
       setDraftTitle('');
       setDraftBody('');
-      setCommentDraft('');
       setSelectedId(created.id);
       setNotice('Your post is published.');
       await loadFeed();
@@ -226,6 +228,7 @@ export default function ForumsPanel({
       const created = await post<ForumComment>(`/forums/${encodeURIComponent(id)}/comments`, {
         body: commentDraft.trim(),
       });
+      writeDraft(`forum-comment:${id}`, '');  // sent, even if they've since opened another thread
       if (selectedIdRef.current === id) {
         setCommentDraft('');
         setNotice('Your comment is published.');
@@ -352,7 +355,10 @@ export default function ForumsPanel({
                   <div className="forum-body">{thread.body}</div>
                   <div className="forum-thread-actions">
                     <span className="forum-comment-count"><MessageCircle size={17}/>{thread.comment_count} {thread.comment_count === 1 ? 'comment' : 'comments'}</span>
-                    {thread.can_delete && <button className="text-button forum-delete-action" onClick={() => confirmDelete({kind: 'post', id: thread.id})} disabled={deleting}><Trash2 size={15}/>Delete post</button>}
+                    <span className="forum-thread-buttons">
+                      {user && <MuteButton kind="post" id={thread.id}/>}
+                      {thread.can_delete && <button className="text-button forum-delete-action" onClick={() => confirmDelete({kind: 'post', id: thread.id})} disabled={deleting}><Trash2 size={15}/>Delete post</button>}
+                    </span>
                   </div>
                   {deleteConfirmation({kind: 'post', id: thread.id})}
                   <ReportForm kind="forum_post" id={thread.id}/>
