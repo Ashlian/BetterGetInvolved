@@ -7,6 +7,7 @@ export type PushState = 'unsupported' | 'install-first' | 'blocked' | 'off' | 'o
 // Which account turned notifications on in this browser, so a different student never
 // inherits them (for example when a session expires instead of signing out).
 const OWNER_KEY = 'clrub.push.owner';
+const FORGET_TIMEOUT_MS = 2000;
 
 /** Registers /sw.js. It only shows notifications; it never caches pages. */
 export async function registerServiceWorker(): Promise<ServiceWorkerRegistration | null> {
@@ -50,7 +51,13 @@ export async function pushState(): Promise<PushState> {
   if (isIOS() && !isStandalone()) return 'install-first';
   if (!supported()) return 'unsupported';
   if (Notification.permission === 'denied') return 'blocked';
-  return (await currentSubscription()) ? 'on' : 'off';
+  // A broken service worker lookup means this browser can't do push right now; the
+  // category switches still work, so this must not reject and hide the settings card.
+  try {
+    return (await currentSubscription()) ? 'on' : 'off';
+  } catch {
+    return 'unsupported';
+  }
 }
 
 function keyBytes(base64url: string) {
@@ -105,10 +112,15 @@ export async function disablePush(): Promise<void> {
 
 /** On sign-out and account deletion: drop this browser's subscription. The server removes its copy itself. */
 export async function forgetDevicePush(): Promise<void> {
-  try {
+  const unsubscribe = (async () => {
     const subscription = await currentSubscription();
     await subscription?.unsubscribe();
-  } catch {}
+  })().catch(() => undefined);
+  // Give up waiting after a moment so a stuck service worker can't hold up signing out;
+  // the unsubscribe carries on in the background.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([unsubscribe, new Promise(resolve => {timer = setTimeout(resolve, FORGET_TIMEOUT_MS);})]);
+  clearTimeout(timer);
   forgetOwner();
 }
 
@@ -125,9 +137,13 @@ export async function syncDevicePush(userId: string): Promise<void> {
 }
 
 let preferences: Promise<PushPreferences> | null = null;
+// Bumped by clearPushCache, so a request that started for the previous account
+// can't put that account's settings back into the cache when it finishes.
+let generation = 0;
 const listeners = new Set<(p: PushPreferences) => void>();
 
-function publish(next: PushPreferences) {
+function publish(next: PushPreferences, startedIn: number) {
+  if (startedIn !== generation) return next;
   preferences = Promise.resolve(next);
   listeners.forEach(listener => listener(next));
   return next;
@@ -135,21 +151,31 @@ function publish(next: PushPreferences) {
 
 /** The signed-in student's categories and mutes. Fetched once, then kept in sync by the setters. */
 export function loadPushPreferences(): Promise<PushPreferences> {
-  preferences ??= api<PushPreferences>('/push/preferences').catch(error => {preferences = null; throw error;});
+  if (!preferences) {
+    const startedIn = generation;
+    const request: Promise<PushPreferences> = api<PushPreferences>('/push/preferences').catch(error => {
+      if (startedIn === generation && preferences === request) preferences = null;
+      throw error;
+    });
+    preferences = request;
+  }
   return preferences;
 }
 
 /** Forget the cached settings, e.g. when a different student signs in. */
 export function clearPushCache() {
   preferences = null;
+  generation++;
 }
 
 export async function setCategory(category: PushCategory, enabled: boolean): Promise<PushPreferences> {
-  return publish(await put<PushPreferences>(`/push/categories/${category}`, {enabled}));
+  const startedIn = generation;
+  return publish(await put<PushPreferences>(`/push/categories/${category}`, {enabled}), startedIn);
 }
 
 export async function setMuted(kind: MuteKind, id: string, muted: boolean): Promise<PushPreferences> {
-  return publish(await api<PushPreferences>(`/push/mutes/${kind}/${encodeURIComponent(id)}`, {method: muted ? 'PUT' : 'DELETE'}));
+  const startedIn = generation;
+  return publish(await api<PushPreferences>(`/push/mutes/${kind}/${encodeURIComponent(id)}`, {method: muted ? 'PUT' : 'DELETE'}), startedIn);
 }
 
 export function subscribePushPreferences(listener: (p: PushPreferences) => void): () => void {

@@ -662,7 +662,7 @@ Everything in this task runs on the local machine. Nothing is deployed, and the 
   - Add a list item: "**Push notifications** are off until you turn them on. When you do, we store a delivery address for that device from your browser's push service (Apple, Google, Mozilla, or Microsoft). Notifications say who did what, and message notifications include the first 100 characters of the message, so they may appear on your lock screen. You can choose which kinds you get and mute clubs, chats, and discussions. Muting never hides anything from your Inbox. Turning notifications off, signing out on that device, or deleting your account removes the device's address."
   - Add "push notification settings and device addresses" to the deletion list at line 92.
 
-- [ ] **Step 2: Run a local end-to-end check in desktop Chrome.** Start both servers with `python3 scripts/dev.py` and open http://127.0.0.1:3000. The browser treats this address as secure, so push works without HTTPS. Record each result in `docs/VERIFICATION.md`.
+- [ ] **Step 2: Run a local end-to-end check in desktop Chrome.** Start both servers with `python3 scripts/dev.py` and open http://localhost:3000 (Google sign-in doesn't accept `127.0.0.1`; see `docs/DEVELOPMENT.md`). The browser treats `localhost` as secure, so push works without HTTPS. Record each result in `docs/VERIFICATION.md`.
   - **Install:** Chrome's address bar → Install ClRUb. The app opens in its own window.
   - **Turn on:** in the installed window, turn on notifications. A DM from a second account shows its preview, and clicking it opens Inbox.
   - **Links:**
