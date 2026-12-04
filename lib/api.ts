@@ -79,7 +79,7 @@ export type Inbox = {conversations: Conversation[]; notifications: Notification[
 export type ProfileEvent = CampusEvent & {rsvp: 'going' | 'interested' | null; saved: boolean};
 export type ActivityItem = {kind: 'post' | 'comment'; id: string; post_id: string; title: string; club_id: string; club_name: string; created_at: string; comment_count?: number; excerpt?: string};
 /** The signed-in student's own profile page. Counts come straight from their records. */
-export type ProfileSummary = {stats: {clubs: number; events_going: number; saved: number; posts: number}; clubs: Club[]; later: Club[]; events: ProfileEvent[]; activity: ActivityItem[]};
+export type ProfileSummary = {stats: {clubs: number; events_going: number; saved: number; posts: number; friends: number; friend_requests: number}; clubs: Club[]; later: Club[]; events: ProfileEvent[]; activity: ActivityItem[]};
 export type AuthConfig = {google_client_id: string | null; allowed_domains: string[]};
 export type Saved = {club_ids: string[]; event_ids: string[]; dismissed_ids: string[]; maybe_later_ids?: string[]; rsvps?: Record<string, 'going' | 'interested'>; live_events?: CampusEvent[]};
 export type Answer = {answer: string; sources: {title: string; url: string; excerpt: string}[]; supported: boolean; method: string};

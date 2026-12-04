@@ -80,9 +80,10 @@ export default function PushSettings({user}: {user: User}) {
     </div>}
     <fieldset className="push-categories">
       <legend>Notify me about</legend>
-      {CATEGORIES.map(({id, label}) => <label key={id} className="checkbox-label">
-        <input type="checkbox" role="switch" checked={prefs.categories[id]} aria-checked={prefs.categories[id]} disabled={saving === id} onChange={e => void switchCategory(id, e.target.checked)}/>{label}
-      </label>)}
+      <div className="settings-list">{CATEGORIES.map(({id, label}) => <label key={id} className="checkbox-label">
+        <span>{label}</span>
+        <input type="checkbox" role="switch" checked={prefs.categories[id]} aria-checked={prefs.categories[id]} disabled={saving === id} onChange={e => void switchCategory(id, e.target.checked)}/>
+      </label>)}</div>
     </fieldset>
     <p className="fine-print">These choices apply on every device where you’ve turned notifications on.{muted > 0 && ` Muted: ${count(prefs.muted.club.length, 'club', 'clubs')}, ${count(prefs.muted.conversation.length, 'chat', 'chats')}, ${count(prefs.muted.post.length, 'discussion', 'discussions')}. Unmute them from the club, chat, or discussion.`}</p>
     <ErrorMessage message={error}/>

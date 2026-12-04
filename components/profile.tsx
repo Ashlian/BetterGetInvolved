@@ -7,13 +7,14 @@ import UserAvatar from './avatar';
 import Dialog from './dialog';
 import {ReportForm} from './detail-dialogs';
 import {EventRow} from './event-calendar';
+import FriendsPanel from './friends';
 import {MessageComposer} from './inbox';
 import PushSettings from './push-settings';
 import {ClubArt} from './visuals';
 import {motion, useReducedMotion} from 'motion/react';
 
-export type ProfileTab = 'clubs' | 'events' | 'saved' | 'activity' | 'passport';
-const TABS: {id: ProfileTab; label: string}[] = [{id: 'clubs', label: 'My Clubs'}, {id: 'events', label: 'Events'}, {id: 'saved', label: 'Saved'}, {id: 'activity', label: 'Activity'}, {id:'passport',label:'Passport'}];
+export type ProfileTab = 'clubs' | 'friends' | 'events' | 'saved' | 'activity' | 'passport';
+const TABS: {id: ProfileTab; label: string}[] = [{id: 'clubs', label: 'My Clubs'}, {id: 'friends', label: 'Friends'}, {id: 'events', label: 'Events'}, {id: 'saved', label: 'Saved'}, {id: 'activity', label: 'Activity'}, {id:'passport',label:'Passport'}];
 const YEARS = Array.from({length: 15}, (_, i) => 2020 + i);
 const USERNAME = /^(?![.])(?!.*[.]$)[a-z0-9_.]{3,30}$/;
 
@@ -33,19 +34,20 @@ type Props = {
   /** Changes whenever follows or saves change elsewhere, so the summary is refetched. */
   refreshKey: string;
   savedEventIds: string[];
-  onUser: (user: User) => void; onOpenClub: (club: Club) => void; onOpenEvent: (event: CampusEvent) => void;
+  onUser: (user: User) => void; onOpenClub: (club: Club) => void; onOpenPerson: (who: string) => void; onOpenEvent: (event: CampusEvent) => void;
   onFollow: (club: Club) => Promise<void> | void; onLater: (club: Club) => Promise<void> | void; onSaveEvent: (event: CampusEvent) => Promise<void> | void;
   onManage: () => void; onLogout: () => void; onDeleted: () => void; onExplore: (where: 'discover' | 'events' | 'forums') => void;
 };
 
-export function ProfilePage({user, managedClubs, tab, onTab, refreshKey, savedEventIds, onUser, onOpenClub, onOpenEvent, onFollow, onLater, onSaveEvent, onManage, onLogout, onDeleted, onExplore}: Props) {
+export function ProfilePage({user, managedClubs, tab, onTab, refreshKey, savedEventIds, onUser, onOpenClub, onOpenPerson, onOpenEvent, onFollow, onLater, onSaveEvent, onManage, onLogout, onDeleted, onExplore}: Props) {
   const [summary, setSummary] = useState<ProfileSummary | null>(null); const [error, setError] = useState(''); const [editing, setEditing] = useState(false);
   const [eventFilter, setEventFilter] = useState<'upcoming' | 'past'>('upcoming');
   const load = useRef(0);
+  const [friendsKey, setFriendsKey] = useState(0);
   useEffect(() => {
     const call = ++load.current; setError('');
     api<ProfileSummary>('/profile/summary').then(result => {if (call === load.current) setSummary(result);}).catch(e => {if (call === load.current) setError((e as Error).message);});
-  }, [refreshKey, user.id]);
+  }, [refreshKey, user.id, friendsKey]);
   const line = profileLine(user);
   const stats = summary?.stats;
   const upcoming = summary?.events.filter(e => !isPast(e)) ?? [];
@@ -67,8 +69,8 @@ export function ProfilePage({user, managedClubs, tab, onTab, refreshKey, savedEv
       {user.bio ? <p className="profile-bio">{user.bio}</p> : <p className="profile-bio muted">No bio yet. <button className="inline-link" onClick={() => setEditing(true)}>Add one</button></p>}
       {user.interests.length > 0 && <ul className="profile-tags" aria-label="Interests">{user.interests.map(i => <li key={i}>{i}</li>)}</ul>}
       <ul className="profile-stats" aria-label="Your activity" aria-busy={!stats}>
-        {[{key: 'clubs', label: 'Clubs', value: stats?.clubs, tab: 'clubs' as const}, {key: 'events', label: 'Events going', value: stats?.events_going, tab: 'events' as const}, {key: 'saved', label: 'Saved', value: stats?.saved, tab: 'saved' as const}, {key: 'posts', label: 'Posts', value: stats?.posts, tab: 'activity' as const}].map(s =>
-          <li key={s.key}><button className="profile-stat plain-button" onClick={() => onTab(s.tab)}><strong className="tabular">{s.value ?? '–'}</strong><span>{s.label}</span></button></li>)}
+        {[{key: 'friends', label: 'Friends', value: stats?.friends, tab: 'friends' as const, badge: stats?.friend_requests}, {key: 'clubs', label: 'Clubs', value: stats?.clubs, tab: 'clubs' as const}, {key: 'events', label: 'Events going', value: stats?.events_going, tab: 'events' as const}, {key: 'saved', label: 'Saved', value: stats?.saved, tab: 'saved' as const}, {key: 'posts', label: 'Posts', value: stats?.posts, tab: 'activity' as const}].map(s =>
+          <li key={s.key}><button className="profile-stat plain-button" onClick={() => onTab(s.tab)} aria-label={'badge' in s && s.badge ? `${s.value ?? 0} ${s.label}, ${s.badge} new ${s.badge === 1 ? 'request' : 'requests'}` : undefined}><strong className="tabular">{s.value ?? '–'}{'badge' in s && !!s.badge && <span className="stat-badge" aria-hidden="true">{s.badge}</span>}</strong><span>{s.label}</span></button></li>)}
       </ul>
       <button className="button button-secondary full-width" onClick={() => setEditing(true)}><Pencil size={16}/>Edit profile</button>
     </section>
@@ -76,7 +78,8 @@ export function ProfilePage({user, managedClubs, tab, onTab, refreshKey, savedEv
     <div className="profile-tabs segmented" role="tablist" aria-label="Profile sections">{TABS.map(t => <button key={t.id} id={`profile-tab-${t.id}`} role="tab" aria-selected={tab === t.id} aria-controls="profile-tabpanel" className={tab === t.id ? 'selected' : ''} onClick={() => onTab(t.id)}>{t.label}</button>)}</div>
 
     <section id="profile-tabpanel" role="tabpanel" aria-labelledby={`profile-tab-${tab}`} className="profile-panel">
-      {error ? <div className="surface empty-state"><CircleHelp size={28}/><h3>Couldn’t load your profile</h3><p>{error}</p><button className="button button-secondary" onClick={() => {load.current++; setSummary(null); api<ProfileSummary>('/profile/summary').then(setSummary).catch(e => setError((e as Error).message));}}>Try again</button></div>
+      {tab === 'friends' ? <FriendsPanel embedded onOpenPerson={onOpenPerson} onOpenClub={onOpenClub} onChanged={() => setFriendsKey(k => k + 1)}/>
+      : error ? <div className="surface empty-state"><CircleHelp size={28}/><h3>Couldn’t load your profile</h3><p>{error}</p><button className="button button-secondary" onClick={() => {load.current++; setSummary(null); api<ProfileSummary>('/profile/summary').then(setSummary).catch(e => setError((e as Error).message));}}>Try again</button></div>
       : !summary ? <div className="loading-state" role="status"><LoaderCircle className="spin" size={22}/>Loading your profile…</div>
       : tab === 'clubs' ? <>
           {managedClubs.length > 0 && <div className="profile-group"><h3>Clubs you manage</h3><div className="club-rows">{managedClubs.map(club => <ClubRow key={club.id} club={club} note="Owner" onOpen={() => onOpenClub(club)}/>)}</div><button className="text-button" onClick={onManage}>Open club manager<ChevronRight size={16}/></button></div>}

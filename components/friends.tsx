@@ -6,8 +6,9 @@ import {ErrorMessage} from './account';
 import UserAvatar from './avatar';
 import {ClubArt} from './visuals';
 
-/** Social → Friends: requests, friends, adding by NetID, and the clubs friends follow. */
-export default function FriendsPanel({onOpenPerson, onOpenClub}: {onOpenPerson: (who: string) => void; onOpenClub: (club: Club) => void}) {
+/** Friends: requests, friends, adding by NetID, and the clubs friends follow. Shown in Community → Friends,
+ *  and `embedded` in Profile → Friends. `onChanged` runs after a request is sent, accepted, declined or cancelled. */
+export default function FriendsPanel({onOpenPerson, onOpenClub, embedded = false, onChanged}: {onOpenPerson: (who: string) => void; onOpenClub: (club: Club) => void; embedded?: boolean; onChanged?: () => void}) {
   const [list, setList] = useState<FriendList | null>(null); const [feed, setFeed] = useState<FriendsFollowing | null>(null); const [error, setError] = useState('');
   const [netid, setNetid] = useState(''); const [adding, setAdding] = useState(false); const [addError, setAddError] = useState(''); const [added, setAdded] = useState('');
   const load = useCallback(async () => {
@@ -20,15 +21,15 @@ export default function FriendsPanel({onOpenPerson, onOpenClub}: {onOpenPerson: 
     event.preventDefault();
     const id = netid.trim().toLowerCase().replace(/^@/, ''); if (!id) return;
     setAdding(true); setAddError(''); setAdded('');
-    try {const result = await put<{relation: string}>(`/friends/${encodeURIComponent(id)}`, {}); setAdded(result.relation === 'friends' ? `You and ${id} are now friends.` : `Request sent to ${id}.`); setNetid(''); await load();}
+    try {const result = await put<{relation: string}>(`/friends/${encodeURIComponent(id)}`, {}); setAdded(result.relation === 'friends' ? `You and ${id} are now friends.` : `Request sent to ${id}.`); setNetid(''); await load(); onChanged?.();}
     catch (e) {setAddError((e as Error).message);} finally {setAdding(false);}
   }
   async function respond(person: StudentCard, accept: boolean) {
-    try {if (accept) await put(`/friends/${person.id}`, {}); else await api(`/friends/${person.id}`, {method: 'DELETE'}); await load();}
+    try {if (accept) await put(`/friends/${person.id}`, {}); else await api(`/friends/${person.id}`, {method: 'DELETE'}); await load(); onChanged?.();}
     catch (e) {setError((e as Error).message);}
   }
 
-  return <div id="social-panel" role="tabpanel" aria-labelledby="social-tab-friends" className="friends-page">
+  return <div {...(embedded ? {} : {id: 'social-panel', role: 'tabpanel', 'aria-labelledby': 'social-tab-friends'})} className={`friends-page${embedded ? ' friends-embedded' : ''}`}>
     <div className="friends-main">
       <form className="friend-add surface" onSubmit={add}>
         <label htmlFor="friend-netid"><UserPlus size={17}/>Add a friend by NetID</label>

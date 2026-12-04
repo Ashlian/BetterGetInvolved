@@ -9,8 +9,8 @@
   --glass:rgba(250,250,252,.72);--glass-edge:rgba(255,255,255,.7);--glass-shadow:0 10px 30px rgba(0,0,0,.08),0 1px 3px rgba(0,0,0,.06);
   --shadow:0 1px 2px rgba(0,0,0,.04),0 4px 14px rgba(0,0,0,.04);--shadow-raised:0 18px 50px rgba(0,0,0,.16);
   --college-avenue:#5856d6;--busch:#0066cc;--livingston:#c25700;--cook:#1f8a3b;--douglass:#a23bbf;
-  --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI Variable Text","Segoe UI",system-ui,"Helvetica Neue",Arial,sans-serif;
-  --font-display:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI Variable Display","Segoe UI",system-ui,"Helvetica Neue",Arial,sans-serif;
+  --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI Variable Text","Segoe UI",var(--font-inter,Inter),system-ui,"Helvetica Neue",Arial,sans-serif;
+  --font-display:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI Variable Display","Segoe UI",var(--font-inter,Inter),system-ui,"Helvetica Neue",Arial,sans-serif;
   --t-large:2.125rem;--t-title1:1.75rem;--t-title2:1.375rem;--t-title3:1.1875rem;--t-headline:1.0625rem;--t-body:1rem;--t-subhead:.9375rem;--t-footnote:.8125rem;--t-caption:.75rem;--t-tab:.6875rem;
   --radius:16px;--radius-sm:11px;--sidebar:264px;--gutter:clamp(16px,4vw,40px);
 }
@@ -796,3 +796,49 @@ body{background:light-dark(#fff,#0f0f10)}.sidebar{display:none}.workspace{margin
 /* Logo: "Cl" and "b" follow the text color, "RU" is always scarlet. */
 .wordmark{font-family:var(--font-wordmark),var(--font);font-weight:600;font-size:1.55rem;letter-spacing:-.08em;line-height:1;color:var(--label);padding-right:.08em}
 .wordmark span{color:#ff2530}
+
+/* Profile: five stats (Friends first), with a dot for new friend requests. */
+.profile-stats{grid-template-columns:repeat(5,minmax(0,1fr))}
+.profile-stat strong{position:relative}
+.stat-badge{position:absolute;top:-4px;left:calc(100% + 3px);display:inline-grid;place-items:center;min-width:17px;height:17px;padding:0 4px;border-radius:999px;background:var(--accent);color:var(--on-accent);font-size:.625rem;font-weight:700;line-height:1}
+.friends-embedded{margin-top:4px}
+/* Six profile sections don't fit a narrow phone: the bar scrolls sideways instead of squeezing. */
+@media(max-width:560px){.profile-stat span{font-size:.6875rem;line-height:1.2}.profile-tabs{overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}.profile-tabs::-webkit-scrollbar{display:none}.profile-tabs button{flex:1 0 auto}}
+
+/* Form controls drawn the same on every phone and browser, in the iOS style, instead of each
+   platform's own (Android's Material checkboxes, radios and dropdown arrows look quite different). */
+html{-webkit-tap-highlight-color:transparent}
+button,.tab-bar,.segmented,.profile-stat{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+input[type=checkbox]:not([role=switch]),input[type=radio]{-webkit-appearance:none;appearance:none;flex-shrink:0;display:inline-grid;place-items:center;width:22px;height:22px;margin:0;border:1.5px solid light-dark(#c7c7cc,#545458);background:var(--surface);cursor:pointer;transition:background-color .15s,border-color .15s}
+input[type=checkbox]:not([role=switch]){border-radius:6px}
+input[type=radio]{border-radius:50%}
+input[type=checkbox]:not([role=switch])::after{content:"";width:12px;height:12px;background:var(--on-accent);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 6.3 4.8 9 10 3.2' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 6.3 4.8 9 10 3.2' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;transform:scale(0);transition:transform .15s}
+input[type=radio]::after{content:"";width:8px;height:8px;border-radius:50%;background:var(--on-accent);transform:scale(0);transition:transform .15s}
+input[type=checkbox]:not([role=switch]):checked,input[type=radio]:checked{background:var(--accent);border-color:var(--accent)}
+input[type=checkbox]:not([role=switch]):checked::after,input[type=radio]:checked::after{transform:scale(1)}
+.checkbox-label input:not([role=switch]){width:22px;height:22px}
+.choice input[type=radio]{margin-top:1px}
+/* Form fields in .form-stack are full-width boxes; keep checkboxes and radios their own size. */
+.form-stack input[type=radio],.form-stack input[type=checkbox]:not([role=switch]){width:22px;height:22px;min-height:0;padding:0;border-radius:50%;box-shadow:none;background:var(--surface)}
+.form-stack input[type=checkbox]:not([role=switch]){border-radius:6px}
+.form-stack input[type=radio]:checked,.form-stack input[type=checkbox]:not([role=switch]):checked{background:var(--accent)}
+
+/* An iOS-style switch: checkboxes with role="switch". */
+input[type=checkbox][role=switch]{-webkit-appearance:none;appearance:none;position:relative;flex-shrink:0;width:51px;height:31px;margin:0;border-radius:999px;background:light-dark(rgba(120,120,128,.3),rgba(120,120,128,.4));cursor:pointer;transition:background-color .2s}
+input[type=checkbox][role=switch]::before{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 3px 8px rgba(0,0,0,.15),0 1px 1px rgba(0,0,0,.16);transition:transform .2s cubic-bezier(.3,.7,.4,1)}
+input[type=checkbox][role=switch]:checked{background:#34c759}
+input[type=checkbox][role=switch]:checked::before{transform:translateX(20px)}
+input[type=checkbox][role=switch]:disabled{opacity:.5;cursor:default}
+input[type=checkbox]:focus-visible,input[type=radio]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){input[type=checkbox],input[type=radio],input[type=checkbox]::before,input[type=checkbox]::after,input[type=radio]::after{transition:none}}
+
+/* Notification settings: a settings list with a switch on the right of each row. */
+.push-categories{display:block;margin-top:8px}
+.push-categories legend{margin-bottom:8px}
+.settings-list{border-radius:12px;background:var(--fill);overflow:hidden}
+.settings-list .checkbox-label{display:flex;align-items:center;justify-content:space-between;min-height:50px;padding:0 14px;gap:16px!important}
+.settings-list .checkbox-label+.checkbox-label{border-top:.5px solid var(--separator)}
+
+/* One dropdown arrow for every select (the theme menu's select is invisible, so it's left alone). */
+body select{-webkit-appearance:none;appearance:none}
+body :is(.form-stack,.discover-intention,.select-filter,.orbit-time-filter,label,div,span) select:not(.theme-control select){background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5' fill='none' stroke='%238e8e93' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 10px center;background-size:12px;padding-right:30px}

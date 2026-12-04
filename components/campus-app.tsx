@@ -337,7 +337,7 @@ export default function CampusApp({initialClubId, initialEventId, initialForumPo
         {view === 'inbox' && inboxTab !== 'friends' && (user ? <InboxPage key={user.id} tab={inboxTab} conversationId={conversationId} onConversation={setConversationId} unread={unread} onUnread={updateUnread} onOpenProfile={openPerson} onOpenClub={openClubById} onOpenEvent={openEventById}/> : <GuestPrompt onSignIn={() => setAuthOpen(true)} title="Sign in to see your messages and notifications" description="Messages, answers from club managers, and updates from clubs you follow."/>)}
 
         {view === 'profile' && (user ? <ProfilePage key={user.id} user={user} managedClubs={managedClubs} tab={profileTab} onTab={setProfileTab} refreshKey={profileKey} savedEventIds={saved.event_ids}
-            onUser={next => void profileSaved(next)} onOpenClub={setClubDetail} onOpenEvent={openEvent} onFollow={follow} onLater={bookmark} onSaveEvent={saveEvent}
+            onUser={next => void profileSaved(next)} onOpenClub={setClubDetail} onOpenPerson={openPerson} onOpenEvent={openEvent} onFollow={follow} onLater={bookmark} onSaveEvent={saveEvent}
             onManage={() => go('officer')} onLogout={() => void logout()} onExplore={where => go(where)}
             onDeleted={() => {void forgetDevicePush(); clearDrafts(); setUser(null); setSaved(EMPTY_SAVED); go('home'); void refreshClubs().catch(e => notify(e.message, true)); void refreshRecommendations().catch(e => notify(e.message, true)); notify('Your account and personal data were deleted.');}}/>
           : <GuestPrompt onSignIn={() => setAuthOpen(true)} title="Sign in to see your profile" description="Your clubs, events, and saved items in one place. Profiles are private unless you choose to share them."/>)}

@@ -106,14 +106,14 @@ def test_summary_counts_only_your_own_activity(api):
     created = client.post("/api/forums", json={"club_id": "chess", "title": "Openings night", "body": "Who wants to practice?"}).json()
     client.post(f"/api/forums/{created['id']}/comments", json={"body": "I can bring boards."})
     summary = client.get("/api/profile/summary").json()
-    assert summary["stats"] == {"clubs": 1, "events_going": 2, "saved": 2, "posts": 2}
+    assert summary["stats"] == {"clubs": 1, "events_going": 2, "saved": 2, "posts": 2, "friends": 0, "friend_requests": 0}
     assert [c["id"] for c in summary["clubs"]] == ["chess"] and [c["id"] for c in summary["later"]] == ["bio"]
     events = {e["id"]: e for e in summary["events"]}
     assert events["meetup"]["rsvp"] == "going" and events["meetup"]["saved"] and not events["old"]["saved"]
     assert sorted((a["kind"], a["title"]) for a in summary["activity"]) == [("comment", "Openings night"), ("post", "Openings night")]
     sign_in(client, 2)
     other = client.get("/api/profile/summary").json()
-    assert other["stats"] == {"clubs": 0, "events_going": 0, "saved": 0, "posts": 0} and other["activity"] == []
+    assert other["stats"] == {"clubs": 0, "events_going": 0, "saved": 0, "posts": 0, "friends": 0, "friend_requests": 0} and other["activity"] == []
     client.post("/api/auth/logout")
     assert client.get("/api/profile/summary").status_code == 401
 

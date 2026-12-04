@@ -241,3 +241,16 @@ def test_adding_people_to_a_direct_message_starts_a_new_group(api):
     assert len(client.post(f"/api/conversations/{group['id']}/members", json={"members": ["s4"]}).json()["members"]) == 4
     assert len(client.get("/api/inbox").json()["conversations"]) == 2
 
+
+
+def test_profile_summary_counts_friends_and_new_requests(api):
+    api, _ = api
+    befriend(api, 1, 2)
+    sign_in(api, 3)
+    api.put("/api/friends/s2")  # a request student 2 hasn't answered
+    sign_in(api, 2)
+    stats = api.get("/api/profile/summary").json()["stats"]
+    assert (stats["friends"], stats["friend_requests"]) == (1, 1)
+    sign_in(api, 3)
+    stats = api.get("/api/profile/summary").json()["stats"]
+    assert (stats["friends"], stats["friend_requests"]) == (0, 0)  # an outgoing request isn't counted

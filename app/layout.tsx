@@ -1,11 +1,16 @@
 import type { Metadata, Viewport } from 'next';
-import {DM_Sans} from 'next/font/google';
+import {DM_Sans, Inter} from 'next/font/google';
 import './globals.css';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import {ThemeScript} from '@/components/theme';
 
 // Used by the ClRUb wordmark only. Served from this site, so browsers never contact Google for it.
 const dmSans = DM_Sans({subsets: ['latin'], weight: '600', variable: '--font-wordmark'});
+// The app's text font where Apple's San Francisco isn't installed (Android, Linux): Inter is the closest
+// match, so Android looks like iPhone instead of falling back to Roboto. Apple devices and Windows keep
+// their own system fonts and never use it, and it's served from this site.
+// Not preloaded, so devices that have their own font never download it.
+const inter = Inter({subsets: ['latin'], variable: '--font-inter', display: 'swap', preload: false});
 
 export const metadata: Metadata = {
   title: 'ClRUb — Find your people at Rutgers',
@@ -21,5 +26,5 @@ export const viewport: Viewport = {
 };
 
 export default function RootLayout({children}: Readonly<{children: React.ReactNode}>) {
-  return <html lang="en" className={dmSans.variable} suppressHydrationWarning><body><ThemeScript/>{children}</body></html>;
+  return <html lang="en" className={`${dmSans.variable} ${inter.variable}`} suppressHydrationWarning><body><ThemeScript/>{children}</body></html>;
 }

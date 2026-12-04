@@ -1238,6 +1238,8 @@ def create_app(db_path=None, seed_path=None, live_sync=None, database_url=None, 
             event_rows = {r[0]: json.loads(r[1]) for r in conn.execute("SELECT id,payload FROM events WHERE id IN (SELECT event_id FROM rsvps WHERE user_id=? UNION SELECT event_id FROM saves WHERE user_id=?)", (user["id"], user["id"]))}
             posts = conn.execute(FORUM_POST_SELECT + " WHERE p.author_id=? ORDER BY p.created_at DESC LIMIT 30", (user["id"],)).fetchall()
             comments = conn.execute("SELECT c.id,c.post_id,c.body,c.created_at,p.title AS post_title,p.club_id FROM forum_comments c JOIN forum_posts p ON p.id=c.post_id WHERE c.author_id=? ORDER BY c.created_at DESC LIMIT 30", (user["id"],)).fetchall()
+            friend_count = len(social.friend_ids(conn, user["id"]))
+            friend_requests = conn.execute("SELECT COUNT(*) FROM friendships WHERE addressee_id=? AND status='pending'", (user["id"],)).fetchone()[0]
         clubs = lambda ids: sorted((public_club(by_id[i], user) for i in ids if i in by_id), key=lambda c: c["name"].casefold())
         events = [{**event, "rsvp": rsvps.get(event_id), "saved": event_id in saved_ids} for event_id, event in event_rows.items()]
         events += [{**event, "rsvp": None, "saved": True} for event in store.live_records(live_ids)]
@@ -1246,7 +1248,7 @@ def create_app(db_path=None, seed_path=None, live_sync=None, database_url=None, 
         activity += [{"kind": "comment", "id": r["id"], "post_id": r["post_id"], "title": r["post_title"], "club_id": r["club_id"], "club_name": by_id.get(r["club_id"], {}).get("name", ""), "created_at": r["created_at"], "excerpt": r["body"][:160]} for r in comments]
         activity.sort(key=lambda a: a["created_at"], reverse=True)
         return {
-            "stats": {"clubs": len(followed), "events_going": sum(1 for s in rsvps.values() if s == "going"), "saved": len(later) + len(saved_ids) + len(live_ids), "posts": len(posts) + len(comments)},
+            "stats": {"clubs": len(followed), "events_going": sum(1 for s in rsvps.values() if s == "going"), "saved": len(later) + len(saved_ids) + len(live_ids), "posts": len(posts) + len(comments), "friends": friend_count, "friend_requests": friend_requests},
             "clubs": clubs(followed), "later": clubs(later), "events": events, "activity": activity[:30],
         }
 
