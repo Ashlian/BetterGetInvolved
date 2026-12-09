@@ -905,3 +905,23 @@ body :is(.form-stack,.discover-intention,.select-filter,.orbit-time-filter,label
 @media (max-width:380px){
   .swipe-view>.view-switch button{padding:0 6px;gap:5px}
 }
+/* Discover: an info button sits to the right of the mode switch; it opens "How it works" under the deck.
+   Phones can't scroll the swipe view until that panel is open (campus-app.tsx toggles .discover-locked). */
+.deck-header{display:grid;grid-template-columns:36px minmax(0,1fr) 36px;align-items:start;gap:8px;margin-bottom:18px}
+.deck-header>*{grid-row:1;grid-column:2}
+.deck-header>.mode-switch-block,.deck-header>.daily-progress{margin-bottom:0}
+.deck-header>.daily-progress{align-self:center}
+.deck-info-toggle{grid-column:3;justify-self:end;width:36px;height:36px;color:var(--label-2)}
+.deck-info-toggle.on{background:var(--accent-soft);color:var(--accent)}
+.deck-info{margin-top:20px;scroll-margin-top:80px}
+.deck-info[hidden]{display:none}
+.deck-info h2{font-size:var(--t-headline);font-weight:600}
+@media (max-width:800px){
+  html.discover-locked,html.discover-locked body{overflow:hidden;overscroll-behavior:none}
+  html.discover-locked .page-footer{visibility:hidden}
+  .swipe-view .deck-header{margin-bottom:8px}
+  .swipe-view .deck-info{padding-bottom:8px}
+}
+@media (max-width:800px) and (max-height:620px){
+  .swipe-view .deck-header{margin-bottom:4px}
+}
