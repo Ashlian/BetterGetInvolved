@@ -304,7 +304,7 @@ def register(app, store, current_user, optional_user, student_card):
         key = f"club:{club_id}:{user['id']}"
         conn.lock(key)
         if not conn.execute("SELECT 1 FROM officers WHERE club_id=?", (club_id,)).fetchone():
-            raise HTTPException(409, "No one manages this club on ClRUb yet, so there's nobody to answer")
+            raise HTTPException(409, "No one manages this club on KnightLyfe yet, so there's nobody to answer")
         existing = conn.execute("SELECT * FROM conversations WHERE pair_key=?", (key,)).fetchone()
         if not existing and manages(conn, user["id"], club_id):
             raise HTTPException(422, "You manage this club")
@@ -380,7 +380,7 @@ def register(app, store, current_user, optional_user, student_card):
         elif row["kind"] == "group":
             pass  # every member can write
         elif summary["side"] == "student" and not conn.execute("SELECT 1 FROM officers WHERE club_id=?", (row["club_id"],)).fetchone():
-            can_reply, note = False, "No one manages this club on ClRUb right now."
+            can_reply, note = False, "No one manages this club on KnightLyfe right now."
         return {**summary, "can_reply": can_reply, "reply_note": note, "messages": [
             {"id": m["id"], "body": m["body"], "created_at": m["created_at"], "mine": m["author_id"] == user["id"], "as_club": bool(m["as_club"]), "author_id": m["author_id"], "author_name": m["display_name"]} for m in reversed(messages)]}
 

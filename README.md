@@ -1,18 +1,18 @@
-# ClRUb
+# KnightLyfe
 
-**Find your people at Rutgers.** ClRUb helps Rutgers–New Brunswick students find clubs and events, keep track of the ones they care about, and talk with club members and the students who run them.
+**Find your people at Rutgers.** KnightLyfe helps Rutgers–New Brunswick students find clubs and events, keep track of the ones they care about, and talk with club members and the students who run them.
 
-Open it at **[clrub.vercel.app](https://clrub.vercel.app)**. It works in any browser, on a phone or a computer.
+Open it at **[knightlyfe.vercel.app](https://knightlyfe.vercel.app)**. It works in any browser, on a phone or a computer.
 
-ClRUb is an independent student project. It isn't an official Rutgers service and isn't affiliated with Rutgers University.
+KnightLyfe is an independent student project. It isn't an official Rutgers service and isn't affiliated with Rutgers University.
 
 ## Getting started
 
 You can browse clubs and events without an account. To follow clubs, save events, post, and message people, **sign in with your Rutgers ScarletMail Google account** (`@scarletmail.rutgers.edu`). Personal Gmail accounts can't sign in.
 
-The first time you sign in, ClRUb asks for your major, interests, and home campus. All of it is optional and helps suggest clubs for you. You can change it any time in **Profile**.
+The first time you sign in, KnightLyfe asks for your major, interests, and home campus. All of it is optional and helps suggest clubs for you. You can change it any time in **Profile**.
 
-Your **NetID** (the part of your ScarletMail address before the @) is your ID on ClRUb. Your profile's address is `clrub.vercel.app/u/yournetid`, and other students use your NetID to find you, message you, or add you as a friend.
+Your **NetID** (the part of your ScarletMail address before the @) is your ID on KnightLyfe. Your profile's address is `knightlyfe.vercel.app/u/yournetid`, and other students use your NetID to find you, message you, or add you as a friend.
 
 ## Finding clubs
 
@@ -28,7 +28,7 @@ The **Ask about this club** tab on a club's page lets you send a question to the
 
 ## Events
 
-**Events** (top of the page) is a calendar of Rutgers–New Brunswick club, arts, recreation, and home-game listings from getINVOLVED and Rutgers Recreation, campus events from Rutgers Student Affairs (Recreation, Student Health, the cultural centers, and other departments), plus events clubs post directly on ClRUb. Student Affairs events link to their official page and, when the event has one, to its "More info" post (often on Instagram). Search ("free events this weekend on Busch") or filter by campus and category. Save events, mark yourself as going or interested, and add them to your own calendar.
+**Events** (top of the page) is a calendar of Rutgers–New Brunswick club, arts, recreation, and home-game listings from getINVOLVED and Rutgers Recreation, campus events from Rutgers Student Affairs (Recreation, Student Health, the cultural centers, and other departments), plus events clubs post directly on KnightLyfe. Student Affairs events link to their official page and, when the event has one, to its "More info" post (often on Instagram). Search ("free events this weekend on Busch") or filter by campus and category. Save events, mark yourself as going or interested, and add them to your own calendar.
 
 **Orbit** shows events on a campus map. Each pin sits on the building the event lists, with a number when a building has several events. Zoom in to split crowded pins.
 
@@ -58,28 +58,28 @@ Use the sun/moon button at the top to switch between light and dark mode.
 
 ## For club managers
 
-If you run a club, you can manage its page on ClRUb.
+If you run a club, you can manage its page on KnightLyfe.
 
 - **Becoming a manager:** if your club's public information lists your ScarletMail address, you're made a manager when you sign in. Otherwise, ask a current manager to add your NetID, or use the **Contact** link at the bottom of the site.
 - **Manage** (top of the page) lets you edit your club's description, meeting time and place, tags, contact links, logo, and published questions and answers, and post events.
-- **Managers** on each club lists everyone who manages it. Add people by NetID, remove people, or leave yourself. Before the last manager leaves, ClRUb warns that nobody will be able to edit the club.
+- **Managers** on each club lists everyone who manages it. Add people by NetID, remove people, or leave yourself. Before the last manager leaves, KnightLyfe warns that nobody will be able to edit the club.
 - **Questions from students** arrive in **Community → Messages**, and any manager can reply.
 - **Posts by managers** in a club's discussions reach followers as announcements.
 - Managers see how many students follow the club and save or RSVP to its events, never who.
 
 ## Privacy
 
-- Signing in gives ClRUb your name and ScarletMail address from Google, never your password.
+- Signing in gives KnightLyfe your name and ScarletMail address from Google, never your password.
 - Your goals, saves, and RSVPs are private. Only friends see the clubs you follow.
 - Your NetID is visible to signed-in students. Since it's the first part of your ScarletMail address, they can work out that address.
 - Messages can be read by the people in the conversation; questions to a club, by its managers. They aren't end-to-end encrypted.
 - You can delete your account and data at any time: **Profile → Privacy and account → Delete my account and data**.
 
-Read the full [Privacy Policy](https://clrub.vercel.app/privacy).
+Read the full [Privacy Policy](https://knightlyfe.vercel.app/privacy).
 
 ## Where the information comes from
 
-- **Clubs** come from organizations' public profiles on The Arc, Rutgers' involvement platform. Club managers can keep their own page up to date on ClRUb. Many clubs don't list a meeting time, and some profiles are out of date.
+- **Clubs** come from organizations' public profiles on The Arc, Rutgers' involvement platform. Club managers can keep their own page up to date on KnightLyfe. Many clubs don't list a meeting time, and some profiles are out of date.
 - **Rutgers events** come from getINVOLVED and Rutgers Recreation, collected by [Scarlet Sync](https://scarletsync.app/events), and from [Rutgers Student Affairs](https://studentaffairs.rutgers.edu/events). Only New Brunswick listings are shown. Student Affairs listings rarely include a cost, and their location is shown only when the event's description states one.
 - **Suggestions** come from matching club topics to your interests and the clubs you follow. They're a starting point, not a judgment about where you belong.
 

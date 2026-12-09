@@ -4,7 +4,7 @@ import './globals.css';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import {ThemeScript} from '@/components/theme';
 
-// Used by the ClRUb wordmark only. Served from this site, so browsers never contact Google for it.
+// Used by the KnightLyfe wordmark only. Served from this site, so browsers never contact Google for it.
 const dmSans = DM_Sans({subsets: ['latin'], weight: '600', variable: '--font-wordmark'});
 // The app's text font where Apple's San Francisco isn't installed (Android, Linux): Inter is the closest
 // match, so Android looks like iPhone instead of falling back to Roboto. Apple devices and Windows keep
@@ -13,10 +13,11 @@ const dmSans = DM_Sans({subsets: ['latin'], weight: '600', variable: '--font-wor
 const inter = Inter({subsets: ['latin'], variable: '--font-inter', display: 'swap', preload: false});
 
 export const metadata: Metadata = {
-  title: 'ClRUb — Find your people at Rutgers',
+  title: 'KnightLyfe — Find your people at Rutgers',
   description: 'Discover Rutgers–New Brunswick clubs and events, with plain-language search and explained recommendations. An independent student project.',
-  // Google Search Console ownership check for clrub.vercel.app (needed for the OAuth consent
-  // screen's branding verification). Keep it: removing it un-verifies the site.
+  // Google Search Console ownership check for the original clrub.vercel.app address (needed for the
+  // OAuth consent screen's branding verification). Keep it: removing it un-verifies that site. A new
+  // domain such as knightlyfe.vercel.app needs its own token from Search Console.
   verification: {google: '73vlsf8DGwlB-zVsPxe4eKlYXfUjIdkxOYUu2FykAao'},
 };
 

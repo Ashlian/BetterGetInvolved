@@ -137,7 +137,7 @@ def test_push_responses_are_not_cached(api):
 
 # --- Delivery ---------------------------------------------------------------
 
-PAYLOAD = {"title": "ClRUb", "body": "hi", "url": "/inbox", "tag": "t"}
+PAYLOAD = {"title": "KnightLyfe", "body": "hi", "url": "/inbox", "tag": "t"}
 KEYS = [("category", "messages"), ("conversation", "c1")]
 
 
@@ -323,19 +323,19 @@ def test_notifications_push_with_inbox_wording_and_links(people):
     person, db, sender = people
     (a, one), (b, two) = person(1), person(2)
     a.put("/api/friends/s2")
-    assert received(sender, 2) == [{"title": "ClRUb", "body": "Student 1 sent you a friend request", "url": "/u/s1", "tag": f"friend_request:{one['id']}"}]
+    assert received(sender, 2) == [{"title": "KnightLyfe", "body": "Student 1 sent you a friend request", "url": "/u/s1", "tag": f"friend_request:{one['id']}"}]
     b.put("/api/friends/s1")
-    assert received(sender, 1) == [{"title": "ClRUb", "body": "Student 2 accepted your friend request", "url": "/u/s2", "tag": f"friend_accepted:{two['id']}"}]
+    assert received(sender, 1) == [{"title": "KnightLyfe", "body": "Student 2 accepted your friend request", "url": "/u/s2", "tag": f"friend_accepted:{two['id']}"}]
     post = b.post("/api/forums", json={"club_id": "bio", "title": "Lab partners", "body": "Anyone?"}).json()
     a.post(f"/api/forums/{post['id']}/comments", json={"body": "Me!"})
-    assert received(sender, 2)[-1] == {"title": "ClRUb", "body": "Student 1 commented on your post", "url": f"/forums/{post['id']}", "tag": f"comment:{post['id']}"}
+    assert received(sender, 2)[-1] == {"title": "KnightLyfe", "body": "Student 1 commented on your post", "url": f"/forums/{post['id']}", "tag": f"comment:{post['id']}"}
     own(db, one)
     assert a.post("/api/officer/clubs/chess/managers", json={"netid": "s2"}).status_code == 201
-    assert received(sender, 2)[-1] == {"title": "ClRUb", "body": "Student 1 made you a manager of Chess Club", "url": "/clubs/chess", "tag": "manager_added:chess"}
+    assert received(sender, 2)[-1] == {"title": "KnightLyfe", "body": "Student 1 made you a manager of Chess Club", "url": "/clubs/chess", "tag": "manager_added:chess"}
     sender.sent.clear()
     (c, _) = person(3)
     c.post(f"/api/forums/{post['id']}/comments", json={"body": "Me too"})
-    assert received(sender, 1) == [{"title": "ClRUb", "body": "Student 3 replied in a discussion you joined", "url": f"/forums/{post['id']}", "tag": f"reply:{post['id']}"}]
+    assert received(sender, 1) == [{"title": "KnightLyfe", "body": "Student 3 replied in a discussion you joined", "url": f"/forums/{post['id']}", "tag": f"reply:{post['id']}"}]
 
 
 def test_event_and_announcement_wording(people):
@@ -345,7 +345,7 @@ def test_event_and_announcement_wording(people):
     b.post("/api/clubs/chess/follow")
     b.post("/api/events/meetup/rsvp", json={"status": "going"})
     post = boss.post("/api/forums", json={"club_id": "chess", "title": "Tournament", "body": "Friday"}).json()
-    assert received(sender, 2) == [{"title": "ClRUb", "body": "Chess Club posted an announcement", "url": f"/forums/{post['id']}", "tag": f"announcement:{post['id']}"}]
+    assert received(sender, 2) == [{"title": "KnightLyfe", "body": "Chess Club posted an announcement", "url": f"/forums/{post['id']}", "tag": f"announcement:{post['id']}"}]
     sender.sent.clear()
     boss.patch("/api/officer/events/meetup", json={"location": "Room 2"})
     boss.patch("/api/officer/events/meetup", json={"status": "cancelled"})
@@ -354,7 +354,7 @@ def test_event_and_announcement_wording(people):
     assert {p["url"] for p in received(sender, 2)} == {"/events/meetup"}
     sender.sent.clear()
     created = boss.post("/api/officer/events", json={"club_id": "chess", "title": "Blitz night", "description": "Fast games all evening.", "starts_at": "2027-01-10T18:00:00-05:00", "ends_at": "2027-01-10T20:00:00-05:00", "campus": "Busch", "location": "SERC 100", "category": "Games", "cost": 0, "beginner_friendly": True, "accessibility": "Step-free"}).json()
-    assert received(sender, 2) == [{"title": "ClRUb", "body": "Chess Club added an event", "url": f"/events/{created['id']}", "tag": f"event_new:{created['id']}"}]
+    assert received(sender, 2) == [{"title": "KnightLyfe", "body": "Chess Club added an event", "url": f"/events/{created['id']}", "tag": f"event_new:{created['id']}"}]
     assert received(sender, 1) == []  # never about your own actions
 
 
@@ -526,10 +526,10 @@ def test_webpush_sender_signs_with_web_push_cli_keys(monkeypatch):
         seen.update(url=url, data=data, headers=headers, timeout=timeout)
         return SimpleNamespace(status_code=201, text="", reason="Created", headers={})
     monkeypatch.setattr(requests, "post", fake_post)
-    status = push.webpush_sender(raw_vapid_key(), "mailto:test@example.com")({"endpoint": "https://fcm.googleapis.com/fcm/send/x", "keys": browser_keys()}, '{"title":"ClRUb"}')
+    status = push.webpush_sender(raw_vapid_key(), "mailto:test@example.com")({"endpoint": "https://fcm.googleapis.com/fcm/send/x", "keys": browser_keys()}, '{"title":"KnightLyfe"}')
     assert status == 201 and seen["url"] == "https://fcm.googleapis.com/fcm/send/x"
     assert seen["headers"]["Authorization"].startswith("vapid ") and seen["headers"]["ttl"] == "86400"
-    assert seen["timeout"] == 5 and b"ClRUb" not in seen["data"]  # the body is encrypted for the browser
+    assert seen["timeout"] == 5 and b"KnightLyfe" not in seen["data"]  # the body is encrypted for the browser
 
 
 def test_webpush_sender_reports_the_push_service_status(monkeypatch):

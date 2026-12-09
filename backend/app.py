@@ -1,4 +1,4 @@
-"""FastAPI API for ClRUb, a Rutgers–New Brunswick club and event finder.
+"""FastAPI API for KnightLyfe, a Rutgers–New Brunswick club and event finder.
 
 All user-owned records are scoped from the authenticated session, never a client
 user id. SQLite is the local MVP store; this is not a production identity service.
@@ -1664,7 +1664,7 @@ def create_app(db_path=None, seed_path=None, live_sync=None, database_url=None, 
             return str(value).replace("\\","\\\\").replace("\r","").replace("\n","\\n").replace(";","\\;").replace(",","\\,")
         def stamp(value):
             return datetime.fromisoformat(value).astimezone(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-        lines = ["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//ClRUb//Events//EN","CALSCALE:GREGORIAN","METHOD:PUBLISH","BEGIN:VEVENT",f"UID:{escape(event['id'])}@bettergetinvolved.local",f"DTSTAMP:{stamp(event['updated_at'])}",f"DTSTART:{stamp(event['starts_at'])}",*([f"DTEND:{stamp(event['ends_at'])}"] if event.get('ends_at') else []),f"SUMMARY:{escape(event['title'])}",f"DESCRIPTION:{escape(event['description'] or ('Hosted by ' + event['club_name'] + '. Details: ' + event['source_url']))}",f"LOCATION:{escape(', '.join(part for part in (event['location'], event['campus']) if part))}",f"STATUS:{'CANCELLED' if event['status']=='cancelled' else 'CONFIRMED'}","END:VEVENT","END:VCALENDAR"]
+        lines = ["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//KnightLyfe//Events//EN","CALSCALE:GREGORIAN","METHOD:PUBLISH","BEGIN:VEVENT",f"UID:{escape(event['id'])}@bettergetinvolved.local",f"DTSTAMP:{stamp(event['updated_at'])}",f"DTSTART:{stamp(event['starts_at'])}",*([f"DTEND:{stamp(event['ends_at'])}"] if event.get('ends_at') else []),f"SUMMARY:{escape(event['title'])}",f"DESCRIPTION:{escape(event['description'] or ('Hosted by ' + event['club_name'] + '. Details: ' + event['source_url']))}",f"LOCATION:{escape(', '.join(part for part in (event['location'], event['campus']) if part))}",f"STATUS:{'CANCELLED' if event['status']=='cancelled' else 'CONFIRMED'}","END:VEVENT","END:VCALENDAR"]
         folded = []
         for line in lines:
             chunk = ""

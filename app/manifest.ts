@@ -1,10 +1,10 @@
 import type {MetadataRoute} from 'next';
 
-// Lets students add ClRUb to their home screen. On iPhone, push notifications only work from there.
+// Lets students add KnightLyfe to their home screen. On iPhone, push notifications only work from there.
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: 'ClRUb',
-    short_name: 'ClRUb',
+    name: 'KnightLyfe',
+    short_name: 'KnightLyfe',
     description: 'Discover Rutgers–New Brunswick clubs and events, with plain-language search and explained recommendations. An independent student project.',
     start_url: '/',
     display: 'standalone',

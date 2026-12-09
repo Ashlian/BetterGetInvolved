@@ -2,6 +2,7 @@
 // tapping a notification) doesn't lose them. Drafts belong to one student: they are kept only while
 // someone is signed in, and cleared on sign-out or when a different student signs in.
 
+// Storage names keep the app's former name (ClRUb): renaming them would drop students' unsent drafts.
 const PREFIX = 'clrub.draft.';
 const OWNER = 'clrub.drafts.owner';
 let owner: string | null = null;

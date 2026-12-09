@@ -17,8 +17,8 @@ const CATEGORIES: {id: PushCategory; label: string}[] = [
 const DEVICE_TEXT: Record<PushState, string> = {
   off: 'Get notifications on this device for the things you choose below.',
   on: 'Notifications are on for this device.',
-  blocked: 'Notifications are blocked for ClRUb. Allow them in your browser or phone settings, then come back.',
-  'install-first': 'To get notifications on iPhone, add ClRUb to your Home Screen: tap Share, then Add to Home Screen, and open it from there.',
+  blocked: 'Notifications are blocked for KnightLyfe. Allow them in your browser or phone settings, then come back.',
+  'install-first': 'To get notifications on iPhone, add KnightLyfe to your Home Screen: tap Share, then Add to Home Screen, and open it from there.',
   unsupported: 'This browser can’t show notifications.',
 };
 

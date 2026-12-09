@@ -60,7 +60,7 @@ CATEGORY_OF = {
     "friend_request": "friends", "friend_accepted": "friends",
     "manager_added": "management",
 }
-TITLE = "ClRUb"
+TITLE = "KnightLyfe"
 TEXT_MAX = 120
 PREVIEW_MAX = 100
 # Matches the Inbox wording in components/inbox.tsx.

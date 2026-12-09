@@ -1,4 +1,4 @@
-// ClRUb service worker: shows push notifications and opens the right page when one is tapped.
+// KnightLyfe service worker: shows push notifications and opens the right page when one is tapped.
 // There is deliberately no fetch handler, so nothing is cached and every page load is live.
 
 self.addEventListener('install', () => self.skipWaiting());
@@ -12,7 +12,7 @@ self.addEventListener('push', event => {
     data = {};
   }
   const url = typeof data.url === 'string' && data.url.startsWith('/') && !data.url.startsWith('//') ? data.url : '/inbox';
-  const work = [self.registration.showNotification(data.title || 'ClRUb', {
+  const work = [self.registration.showNotification(data.title || 'KnightLyfe', {
     body: data.body || '',
     tag: data.tag || undefined,
     // Same chat or thread: replace the old notification, but still alert for the new one.

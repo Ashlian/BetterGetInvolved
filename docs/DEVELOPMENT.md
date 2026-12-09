@@ -1,8 +1,8 @@
-# Developing ClRUb
+# Developing KnightLyfe
 
-This guide is for people working on ClRUb's code. If you just want to use the site, see the [README](../README.md).
+This guide is for people working on KnightLyfe's code. If you just want to use the site, see the [README](../README.md).
 
-ClRUb is a Next.js site (App Router, React, TypeScript) and a FastAPI backend. Data lives in Supabase Postgres when `DATABASE_URL` is set, otherwise in a local SQLite file. The site's `/api` route forwards to the backend so cookies stay same-origin.
+KnightLyfe is a Next.js site (App Router, React, TypeScript) and a FastAPI backend. Data lives in Supabase Postgres when `DATABASE_URL` is set, otherwise in a local SQLite file. The site's `/api` route forwards to the backend so cookies stay same-origin.
 
 ## Running it locally
 
@@ -33,6 +33,10 @@ After pulling changes that touch `package.json`, run `pnpm install --frozen-lock
 - **Logos:** list `{name, profile_url, image_url}` entries in a JSON file and run `scripts/import_club_logos.py <file> --dry-run`, then without `--dry-run`.
 
 The retired demo mode is gone. On startup the backend deletes anything it left behind: clubs marked `verification: "demo"` and their events, the two shared demo logins, and the demo flag on events (`remove_demo_data` in `backend/app.py`).
+
+## Logo and icons
+
+The KnightLyfe logo is `docs/brand/knightlyfe-logo.png` (819×819), recoloured to the app's scarlet (`#cc0033`, the `--accent` colour) from `knightlyfe-logo-original.jpeg`. The icons are resized copies of it: `app/icon.png` (browser tab, 256px), `app/apple-icon.png` (iPhone home screen, 180px), and `public/icons/icon-192.png` and `icon-512.png` (installed app). `public/icons/badge-96.png` is the notification badge: Android shows only its transparency, so it's the helmet in white on a transparent background. Regenerate all of them together when the logo changes.
 
 ## Signing in with ScarletMail
 

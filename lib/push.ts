@@ -6,6 +6,7 @@ export type PushState = 'unsupported' | 'install-first' | 'blocked' | 'off' | 'o
 
 // Which account turned notifications on in this browser, so a different student never
 // inherits them (for example when a session expires instead of signing out).
+// Keeps the app's former name (ClRUb): renaming it would make students turn notifications on again.
 const OWNER_KEY = 'clrub.push.owner';
 const FORGET_TIMEOUT_MS = 2000;
 
@@ -79,7 +80,7 @@ function forgetOwner() {
 /** Ask for permission, subscribe this browser, and register it for the signed-in student. */
 export async function enablePush(publicKey: string, userId: string): Promise<void> {
   const permission = await Notification.requestPermission();
-  if (permission !== 'granted') throw new Error('Notifications weren’t allowed. Allow them for ClRUb in your browser or phone settings, then try again.');
+  if (permission !== 'granted') throw new Error('Notifications weren’t allowed. Allow them for KnightLyfe in your browser or phone settings, then try again.');
   if (!(await registerServiceWorker())) throw new Error('This browser can’t show notifications.');
   // On a first visit the worker may still be installing; subscribing needs an active one.
   const registration = await navigator.serviceWorker.ready;
