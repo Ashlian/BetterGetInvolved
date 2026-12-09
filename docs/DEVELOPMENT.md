@@ -36,7 +36,7 @@ The retired demo mode is gone. On startup the backend deletes anything it left b
 
 ## Logo and icons
 
-The KnightLyfe logo is `docs/brand/knightlyfe-logo.png` (819×819), recoloured to the app's scarlet (`#cc0033`, the `--accent` colour) from `knightlyfe-logo-original.jpeg`. The icons are resized copies of it: `app/icon.png` (browser tab, 256px), `app/apple-icon.png` (iPhone home screen, 180px), and `public/icons/icon-192.png` and `icon-512.png` (installed app). `public/icons/badge-96.png` is the notification badge: Android shows only its transparency, so it's the helmet in white on a transparent background. Regenerate all of them together when the logo changes.
+The KnightLyfe logo is `docs/brand/knightlyfe-logo.png` (819×819), recoloured to the app's scarlet (`#cc0033`, the `--accent` colour) from `knightlyfe-logo-original.jpeg`. The icons are resized copies of it: `app/icon.png` (browser tab, 256px), `app/apple-icon.png` (iPhone home screen, 180px), `public/icons/icon-192.png` and `icon-512.png` (installed app), and `icon-maskable-192.png` and `icon-maskable-512.png` (Android, which crops icons to a circle or other shape: scarlet to the edges, with the knight inside the central circle of 80% width that is never cropped). `public/icons/badge-96.png` is the notification badge: Android shows only its transparency, so it's the helmet in white on a transparent background. Regenerate all of them together when the logo changes.
 
 ## Signing in with ScarletMail
 
