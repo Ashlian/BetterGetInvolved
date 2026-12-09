@@ -22,10 +22,16 @@ export type CampusEvent = {
   ends_at: string | null; campus: string; location: string; category: string; cost: number | null;
   beginner_friendly: boolean; registration_url: string; accessibility: string; source_url: string;
   updated_at: string; status: 'scheduled' | 'cancelled';
-  /** Real Rutgers listing from the Scarlet Sync feed; no description or end time is guaranteed. */
+  /** Real Rutgers listing (Scarlet Sync or Student Affairs); no description or end time is guaranteed. */
   live?: boolean; source?: string; image_url?: string | null;
+  /** Student Affairs only: description reduced server-side to p/br/a/lists/emphasis (backend/studentaffairs_events.py). */
+  description_html?: string;
+  /** Student Affairs only: the event's own "More info" link, often an Instagram post. */
+  more_info?: {url: string; label: string} | null;
+  departments?: string[];
 };
-export type LiveStatus = {synced_at: string | null; count: number; error: string | null; source: string; source_url: string};
+export type LiveSource = {id: string; name: string; source_url: string; synced_at: string | null; count: number; error: string | null};
+export type LiveStatus = {synced_at: string | null; count: number; error: string | null; source: string; source_url: string; sources?: LiveSource[]};
 export type User = {
   id: string; email: string; display_name: string; role: 'student' | 'officer' | 'admin';
   major: string; interests: string[]; goals: string; campus: string; onboarded: boolean;

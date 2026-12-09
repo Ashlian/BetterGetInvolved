@@ -28,7 +28,7 @@ The **Ask about this club** tab on a club's page lets you send a question to the
 
 ## Events
 
-**Events** (top of the page) is a calendar of Rutgers–New Brunswick club, arts, recreation, and home-game listings from getINVOLVED and Rutgers Recreation, plus events clubs post directly on ClRUb. Search ("free events this weekend on Busch") or filter by campus and category. Save events, mark yourself as going or interested, and add them to your own calendar.
+**Events** (top of the page) is a calendar of Rutgers–New Brunswick club, arts, recreation, and home-game listings from getINVOLVED and Rutgers Recreation, campus events from Rutgers Student Affairs (Recreation, Student Health, the cultural centers, and other departments), plus events clubs post directly on ClRUb. Student Affairs events link to their official page and, when the event has one, to its "More info" post (often on Instagram). Search ("free events this weekend on Busch") or filter by campus and category. Save events, mark yourself as going or interested, and add them to your own calendar.
 
 **Orbit** shows events on a campus map. Each pin sits on the building the event lists, with a number when a building has several events. Zoom in to split crowded pins.
 
@@ -80,7 +80,7 @@ Read the full [Privacy Policy](https://clrub.vercel.app/privacy).
 ## Where the information comes from
 
 - **Clubs** come from organizations' public profiles on The Arc, Rutgers' involvement platform. Club managers can keep their own page up to date on ClRUb. Many clubs don't list a meeting time, and some profiles are out of date.
-- **Rutgers events** come from getINVOLVED and Rutgers Recreation, collected by [Scarlet Sync](https://scarletsync.app/events). Only New Brunswick listings are shown.
+- **Rutgers events** come from getINVOLVED and Rutgers Recreation, collected by [Scarlet Sync](https://scarletsync.app/events), and from [Rutgers Student Affairs](https://studentaffairs.rutgers.edu/events). Only New Brunswick listings are shown. Student Affairs listings rarely include a cost, and their location is shown only when the event's description states one.
 - **Suggestions** come from matching club topics to your interests and the clubs you follow. They're a starting point, not a judgment about where you belong.
 
 ## Help

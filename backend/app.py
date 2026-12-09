@@ -32,12 +32,14 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from . import graph as club_graph
-from . import live_events, messaging, push, social
+from . import live_events, messaging, push, social, studentaffairs_events
 from .db import SQLite, open_database
 from .search import HybridIndex, MODEL_NAME, answer_faq, parse_constraints, same_campus, tokens
 
 
 ROOT = Path(__file__).resolve().parents[1]
+# sync_state keys for the Rutgers event feeds; the first is the original Scarlet Sync key.
+LIVE_SOURCES = ("live_events", "live_events:studentaffairs")
 COOKIE = "bgi_session"
 SESSION_SECONDS = 7 * 24 * 60 * 60
 DEFAULT_EMAIL_DOMAINS = "scarletmail.rutgers.edu"
@@ -489,33 +491,45 @@ class Store:
                 conn.execute("INSERT INTO graph_edges(src,dst,kind,weight) VALUES " + ",".join("(?,?,?,?)" for _ in chunk), [value for edge in chunk for value in edge])
             conn.execute("INSERT INTO sync_state VALUES ('club_graph',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (json.dumps({"fingerprint": fingerprint, "built_at": now_iso(), **stats}),))
 
-    def replace_live_events(self, events, synced_at):
-        """Upsert the feed. Rows are never deleted, so saved events keep their details."""
+    def replace_live_events(self, events, synced_at, key=LIVE_SOURCES[0]):
+        """Upsert one source's feed. Rows are never deleted, so saved events keep their details.
+        Each source keeps its own state, so one failing never hides another's events."""
         with self.connect() as conn:
             for event in events:
                 conn.execute("INSERT INTO live_events VALUES (?,?,?,?) ON CONFLICT(id) DO UPDATE SET starts_at=excluded.starts_at,payload=excluded.payload,synced_at=excluded.synced_at", (event["id"], datetime.fromisoformat(event["starts_at"]).astimezone(timezone.utc).isoformat(), json.dumps(event), synced_at))
-            conn.execute("INSERT INTO sync_state VALUES ('live_events',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (json.dumps({"synced_at": synced_at, "ids": [e["id"] for e in events], "error": ""}),))
+            conn.execute("INSERT INTO sync_state VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (key, json.dumps({"synced_at": synced_at, "ids": [e["id"] for e in events], "error": ""})))
 
-    def record_sync_error(self, message):
+    def record_sync_error(self, message, key=LIVE_SOURCES[0]):
         with self.connect() as conn:
-            row = conn.execute("SELECT value FROM sync_state WHERE key='live_events'").fetchone()
+            row = conn.execute("SELECT value FROM sync_state WHERE key=?", (key,)).fetchone()
             state = json.loads(row[0]) if row else {"synced_at": "", "ids": []}
             state["error"] = message
-            conn.execute("INSERT INTO sync_state VALUES ('live_events',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (json.dumps(state),))
+            conn.execute("INSERT INTO sync_state VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (key, json.dumps(state)))
 
-    def live_state(self):
+    def live_state(self, key=LIVE_SOURCES[0]):
         with self.connect() as conn:
-            row = conn.execute("SELECT value FROM sync_state WHERE key='live_events'").fetchone()
+            row = conn.execute("SELECT value FROM sync_state WHERE key=?", (key,)).fetchone()
         return json.loads(row[0]) if row else {"synced_at": "", "ids": [], "error": ""}
 
     def live_records(self, ids=None):
-        """Events in the latest feed, or any stored rows by id (for saved items)."""
-        wanted = list(self.live_state()["ids"] if ids is None else ids)
+        """Events in every source's latest feed, or any stored rows by id (for saved items).
+        A listing that two sources both carry (same title and start) appears once: the copy
+        with the fuller description wins."""
+        wanted = [i for key in LIVE_SOURCES for i in self.live_state(key)["ids"]] if ids is None else list(ids)
         if not wanted:
             return []
         with self.connect() as conn:
             rows = conn.execute(f"SELECT payload FROM live_events WHERE id IN ({','.join('?'*len(wanted))}) ORDER BY starts_at", wanted).fetchall()
-        return [json.loads(row[0]) for row in rows]
+        records = [json.loads(row[0]) for row in rows]
+        if ids is not None:
+            return records
+        best = {}
+        for event in records:
+            same = (re.sub(r"[^a-z0-9]+", " ", event["title"].casefold()).strip(), datetime.fromisoformat(event["starts_at"]).astimezone(timezone.utc))
+            if same not in best or len(event.get("description") or "") > len(best[same].get("description") or ""):
+                best[same] = event
+        kept = {id(event) for event in best.values()}
+        return [event for event in records if id(event) in kept]
 
     def live_record(self, event_id):
         with self.connect() as conn:
@@ -659,15 +673,23 @@ def create_app(db_path=None, seed_path=None, live_sync=None, database_url=None, 
     stop_sync = threading.Event()
 
     def sync_live_events():
-        try:
-            store.replace_live_events(live_events.select_events(live_events.fetch_upcoming()), now_iso())
-        except Exception as exc:  # Network or feed errors keep the last good copy.
-            store.record_sync_error(f"{type(exc).__name__}: {exc}"[:300])
+        """Refresh every Rutgers feed. Each source fails on its own: a network or feed error
+        keeps that source's last good copy, records the error, and leaves the others alone."""
+        feeds = ((LIVE_SOURCES[0], lambda: live_events.select_events(live_events.fetch_upcoming())),
+                 (LIVE_SOURCES[1], lambda: studentaffairs_events.fetch_upcoming()))
+        for key, fetch in feeds:
+            try:
+                store.replace_live_events(fetch(), now_iso(), key)
+            except Exception as exc:
+                message = f"{type(exc).__name__}: {exc}"[:300]
+                logger.warning("Event feed %s failed; serving the last good copy: %s", key, message)
+                store.record_sync_error(message, key)
 
     def sync_loop():
         while not stop_sync.is_set():
-            synced = store.live_state()["synced_at"]
-            age = (datetime.now(timezone.utc) - datetime.fromisoformat(synced)).total_seconds() if synced else None
+            # The oldest feed decides; a source that has never synced makes it run now.
+            stamps = [store.live_state(key)["synced_at"] for key in LIVE_SOURCES]
+            age = None if not all(stamps) else min((datetime.now(timezone.utc) - datetime.fromisoformat(s)).total_seconds() for s in stamps)
             if age is None or age >= LIVE_SYNC_SECONDS:
                 sync_live_events()
                 age = 0
@@ -1009,16 +1031,29 @@ def create_app(db_path=None, seed_path=None, live_sync=None, database_url=None, 
         if not cron_secret or not hmac.compare_digest(request.headers.get("authorization", ""), f"Bearer {cron_secret}"):
             raise HTTPException(404, "Not found")
         sync_live_events()
-        state = store.live_state()
-        return {"synced_at": state["synced_at"], "count": len(state["ids"]), "error": state.get("error") or None}
+        status = live_status()
+        return {"synced_at": status["synced_at"], "count": status["count"], "error": status["error"], "sources": status["sources"]}
+
+    LIVE_SOURCE_INFO = {
+        LIVE_SOURCES[0]: ("scarletsync", "Rutgers getINVOLVED and Rutgers Recreation, via Scarlet Sync", live_events.ATTRIBUTION_URL),
+        LIVE_SOURCES[1]: (studentaffairs_events.SOURCE, "Rutgers Student Affairs", studentaffairs_events.ATTRIBUTION_URL),
+    }
 
     @app.get("/api/live/status")
     def live_status():
-        state = store.live_state()
-        return {"synced_at": state["synced_at"] or None, "count": len(state["ids"]), "error": state.get("error") or None, "source": "Rutgers getINVOLVED and Rutgers Recreation, via Scarlet Sync", "source_url": live_events.ATTRIBUTION_URL}
+        """Overall freshness (the oldest successful refresh) plus each feed's own state."""
+        sources = []
+        for key in LIVE_SOURCES:
+            state, (source_id, name, url) = store.live_state(key), LIVE_SOURCE_INFO[key]
+            sources.append({"id": source_id, "name": name, "source_url": url, "synced_at": state["synced_at"] or None, "count": len(state["ids"]), "error": state.get("error") or None})
+        stamps = [s["synced_at"] for s in sources if s["synced_at"]]
+        return {"synced_at": min(stamps) if stamps else None, "count": len(store.live_records()),
+                "error": next((s["error"] for s in sources if s["error"]), None),
+                "source": " and ".join(s["name"] for s in sources), "source_url": sources[0]["source_url"], "sources": sources}
 
     @app.get("/api/live/events")
-    def live_event_list(q: str = Query(default="", max_length=500), campus: str = "", category: str = "", from_date: date | None = None, to_date: date | None = None):
+    def live_event_list(q: str = Query(default="", max_length=500), campus: str = "", category: str = "", from_date: date | None = None, to_date: date | None = None,
+                        source: str = Query(default="", max_length=40), department: str = Query(default="", max_length=120)):
         if from_date and to_date and from_date > to_date:
             raise HTTPException(422, "From date must not be after to date")
         eastern = ZoneInfo("America/New_York")
@@ -1033,15 +1068,18 @@ def create_app(db_path=None, seed_path=None, live_sync=None, database_url=None, 
             when = local_start(event)
             return ((not wanted_campus or (event["campus"] and same_campus(event["campus"], wanted_campus)))
                 and (not category or event["category"].casefold() == category.casefold())
+                and (not source or (event.get("source") or "").casefold() == source.casefold()
+                     or (source.casefold() == "scarletsync" and event.get("source") != studentaffairs_events.SOURCE))
+                and (not department or department.casefold() in {d.casefold() for d in event.get("departments") or []})
                 and when.date() >= start and (not end or when.date() <= end)
                 and (not constraints["after_time"] or when.time() >= constraints["after_time"])
                 and (not constraints["before_time"] or when.time() <= constraints["before_time"])
                 and (not constraints["free"] or event["cost"] == 0))
         records = [event for event in store.live_records() if matches(event)]
         if topic:
-            # The feed has no descriptions, so search the fields it does carry.
+            # Scarlet Sync listings have no descriptions; Student Affairs ones do, so search those too.
             def score(event):
-                return len(topic & tokens(" ".join((event["title"], event["club_name"], event["category"], event["location"], event["campus"])))) / len(topic)
+                return len(topic & tokens(" ".join((event["title"], event["club_name"], event["category"], event["location"], event["campus"], event.get("description") or "")))) / len(topic)
             records = [event for event in records if score(event) > 0]
             records.sort(key=lambda event: (-score(event), event["starts_at"]))
         return records
@@ -1296,7 +1334,7 @@ def create_app(db_path=None, seed_path=None, live_sync=None, database_url=None, 
     @app.post("/api/events/{event_id}/rsvp")
     def rsvp(event_id: str, body: RSVP, user=Depends(current_user)):
         if is_live(event_id):
-            raise HTTPException(409,"RSVP for this event on getINVOLVED")
+            raise HTTPException(409,"RSVP or register on the event's own page")
         event = store.record("events",event_id)
         if event["status"] == "cancelled" and body.status != "none":
             raise HTTPException(409,"This event is cancelled")

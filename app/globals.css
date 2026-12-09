@@ -747,9 +747,7 @@ legend{font-weight:600;margin-bottom:10px;padding:0}
 .discovery-actions .action-pass > span { color: var(--accent); box-shadow: inset 0 0 0 2px currentColor,var(--shadow) }
 .discovery-actions .action-later > span { width: 48px; height: 48px }
 .discovery-count { margin-top: 12px }
-.deck-info { border-top: 1px solid var(--separator-strong); padding: 14px 4px }
-.deck-info summary { cursor: pointer; font-weight: 600 }
-.deck-info-content { display: grid; justify-items: start; gap: 12px; padding-top: 12px; color: var(--label-2); font-size: var(--t-subhead) }
+.deck-info-content { display: grid; justify-items: start; gap: 12px; padding-top: 4px; color: var(--label-2); font-size: var(--t-subhead) }
 
 
 /* ClRUb consumer product shell: white and scarlet, with five clear destinations. */
@@ -877,7 +875,6 @@ body :is(.form-stack,.discover-intention,.select-filter,.orbit-time-filter,label
   .swipe-view .discovery-action>span{width:56px;height:56px}
   .swipe-view .discovery-actions .action-later>span{width:44px;height:44px}
   .swipe-view .discovery-count{flex:none;margin-top:6px}
-  .swipe-view .deck-info{margin-top:12px}
 }
 /* Short phones: drop the swipe hint (the Follow/Pass stamps teach it) to give the card more room. */
 @media (max-width:800px) and (max-height:740px){
@@ -905,23 +902,24 @@ body :is(.form-stack,.discover-intention,.select-filter,.orbit-time-filter,label
 @media (max-width:380px){
   .swipe-view>.view-switch button{padding:0 6px;gap:5px}
 }
-/* Discover: an info button sits to the right of the mode switch; it opens "How it works" under the deck.
-   Phones can't scroll the swipe view until that panel is open (campus-app.tsx toggles .discover-locked). */
+/* Discover: an info button sits to the right of the mode switch and opens "How it works" in a pop-up.
+   Phones never scroll the swipe view (campus-app.tsx toggles .discover-locked). */
 .deck-header{display:grid;grid-template-columns:36px minmax(0,1fr) 36px;align-items:start;gap:8px;margin-bottom:18px}
 .deck-header>*{grid-row:1;grid-column:2}
 .deck-header>.mode-switch-block,.deck-header>.daily-progress{margin-bottom:0}
 .deck-header>.daily-progress{align-self:center}
 .deck-info-toggle{grid-column:3;justify-self:end;width:36px;height:36px;color:var(--label-2)}
 .deck-info-toggle.on{background:var(--accent-soft);color:var(--accent)}
-.deck-info{margin-top:20px;scroll-margin-top:80px}
-.deck-info[hidden]{display:none}
-.deck-info h2{font-size:var(--t-headline);font-weight:600}
 @media (max-width:800px){
   html.discover-locked,html.discover-locked body{overflow:hidden;overscroll-behavior:none}
   html.discover-locked .page-footer{visibility:hidden}
   .swipe-view .deck-header{margin-bottom:8px}
-  .swipe-view .deck-info{padding-bottom:8px}
 }
 @media (max-width:800px) and (max-height:620px){
   .swipe-view .deck-header{margin-bottom:4px}
 }
+/* Student Affairs event descriptions: server-cleaned HTML (paragraphs, lists, emphasis, links). */
+.rich-text{font-size:var(--t-body);line-height:1.6}
+.rich-text>*+*{margin-top:.7em}
+.rich-text ul,.rich-text ol{padding-left:1.3em}
+.rich-text a{color:var(--accent);text-decoration:underline;text-underline-offset:2px;overflow-wrap:anywhere}

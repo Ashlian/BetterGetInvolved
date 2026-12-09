@@ -85,7 +85,7 @@ export default function PrivacyPage() {
           <li><strong>Supabase</strong> for the database where your account and activity are stored.</li>
           <li><strong>Your browser’s push service</strong> (Apple, Google, Mozilla, or Microsoft), only if you turn on notifications. It delivers each notification to your device. The notification’s text is encrypted so that only your device can read it.</li>
         </ul>
-        <p>Club information comes from public student organization profiles on The Arc. Rutgers event listings come from Rutgers getINVOLVED and Rutgers Recreation through Scarlet Sync. None of your data is sent to those sources.</p>
+        <p>Club information comes from public student organization profiles on The Arc. Rutgers event listings come from Rutgers getINVOLVED and Rutgers Recreation through Scarlet Sync, and from the Rutgers Student Affairs website. None of your data is sent to those sources.</p>
         <p>ClRUb’s use of information received from Google APIs follows the <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noreferrer">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
       </section>
 
